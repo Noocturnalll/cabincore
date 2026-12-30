@@ -56,13 +56,13 @@
         $st = $exteriorAreaMap[$areaKey] ?? null;
         $areaGroup = $extAreaMeta[$areaKey]['group'] ?? '';
         if ($detailExteriorArea === $areaKey || ($detailExteriorArea === '' && $detailExteriorGroup !== '' && $detailExteriorGroup === $areaGroup)) {
-            return '#3A4EFB';
+            return '#355BF5';
         }
         if ($st && ($st['open'] ?? 0) > 0) {
-            return '#33A4FA';
+            return '#f59e0b';
         }
         if ($st && ($st['closed'] ?? 0) > 0) {
-            return '#3A4EFB';
+            return '#10b981';
         }
 
         return $neutralStroke;
@@ -170,12 +170,12 @@
                 <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(148, 163, 184, 0.55); background: rgba(148, 163, 184, 0.14); display: inline-block;"></span>
                 Normal
             </span>
-            <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #252943;">
-                <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid #33A4FA; background: rgba(245, 158, 11, 0.44); display: inline-block;"></span>
+            <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #d97706;">
+                <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.44); display: inline-block;"></span>
                 Painting / Finding Open
             </span>
-            <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #3A4EFB;">
-                <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid #3A4EFB; background: rgba(16, 185, 129, 0.30); display: inline-block;"></span>
+            <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #10b981;">
+                <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid #10b981; background: rgba(16, 185, 129, 0.30); display: inline-block;"></span>
                 Closed
             </span>
         </div>
@@ -203,7 +203,7 @@
                     @if($gStat['open'] > 0)
                         <span class="ach-z-badge">{{ $gStat['open'] }}</span>
                     @elseif($gStat['closed'] > 0)
-                        <span class="ach-z-badge" style="background: rgba(16, 185, 129, 0.2); color: #3A4EFB;">{{ $gStat['closed'] }}</span>
+                        <span class="ach-z-badge" style="background: rgba(16, 185, 129, 0.2); color: #10b981;">{{ $gStat['closed'] }}</span>
                     @endif
                 </button>
             @endforeach
@@ -211,7 +211,7 @@
                 <button
                     type="button"
                     @click="clearPicked()"
-                    style="font-size: 0.72rem; font-weight: 700; color: #252943; background: transparent; border: none; cursor: pointer; text-decoration: underline; margin-left: 0.35rem;"
+                    style="font-size: 0.72rem; font-weight: 700; color: #ef4444; background: transparent; border: none; cursor: pointer; text-decoration: underline; margin-left: 0.35rem;"
                 >
                     Reset Filter Eksterior
                 </button>

@@ -94,7 +94,7 @@
         }
         .pub-qr-badge-bad {
             background: rgba(220, 38, 38, 0.10);
-            color: #252943;
+            color: #b91c1c;
             border-color: rgba(220, 38, 38, 0.28);
         }
         .pub-qr-desc {
@@ -214,7 +214,7 @@
                     <div class="pub-qr-grid">
                         <div class="pub-qr-item">
                             <div class="pub-qr-lbl">Kode Aset</div>
-                            <div class="pub-qr-val" style="font-family: ui-monospace, monospace; color: #3A4EFB;">{{ $publicAssetSummary['code'] }}</div>
+                            <div class="pub-qr-val" style="font-family: ui-monospace, monospace; color: #355bf5;">{{ $publicAssetSummary['code'] }}</div>
                         </div>
                         <div class="pub-qr-item">
                             <div class="pub-qr-lbl">Kondisi &amp; Status</div>

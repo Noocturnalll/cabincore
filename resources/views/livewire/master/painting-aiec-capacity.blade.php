@@ -103,7 +103,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editPainting({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="togglePainting({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deletePainting({{ $row->id }})" wire:confirm="Hapus {{ $row->station_code }} - {{ $row->aoc_code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deletePainting({{ $row->id }})" wire:confirm="Hapus {{ $row->station_code }} - {{ $row->aoc_code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -152,7 +152,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editAiec({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="toggleAiec({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deleteAiec({{ $row->id }})" wire:confirm="Hapus station {{ $row->station }} dari AIEC Capacity?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteAiec({{ $row->id }})" wire:confirm="Hapus station {{ $row->station }} dari AIEC Capacity?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif

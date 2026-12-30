@@ -50,7 +50,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                     <button type="button" wire:click="edit({{ $airport->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $airport->id }})" wire:confirm="Hapus bandara {{ $airport->kode }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $airport->id }})" wire:confirm="Hapus bandara {{ $airport->kode }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>

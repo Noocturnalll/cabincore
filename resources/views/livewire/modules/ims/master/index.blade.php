@@ -24,7 +24,7 @@
         <!-- Kategori -->
         <div class="mod-card flex flex-col justify-between" style="padding: 1.5rem;">
             <div>
-                <div style="display: inline-flex; padding: 0.75rem; background: #fef3c7; color: #252943; border-radius: 0.5rem; margin-bottom: 1rem;">
+                <div style="display: inline-flex; padding: 0.75rem; background: #fef3c7; color: #d97706; border-radius: 0.5rem; margin-bottom: 1rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 2rem; height: 2rem;"><path fill-rule="evenodd" d="M3 6a3 3 0 013-3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm4.5 7.5a.75.75 0 01.75.75v2.25a.75.75 0 01-1.5 0v-2.25a.75.75 0 01.75-.75zm3.75-1.5a.75.75 0 00-1.5 0v4.5a.75.75 0 001.5 0V12zm3.75-1.5a.75.75 0 01.75.75v6a.75.75 0 01-1.5 0v-6a.75.75 0 01.75-.75z" clip-rule="evenodd" /></svg>
                 </div>
                 <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem;">Categories</h3>
@@ -60,7 +60,7 @@
         <!-- Supplier -->
         <div class="mod-card flex flex-col justify-between" style="padding: 1.5rem;">
             <div>
-                <div style="display: inline-flex; padding: 0.75rem; background: #fee2e2; color: #252943; border-radius: 0.5rem; margin-bottom: 1rem;">
+                <div style="display: inline-flex; padding: 0.75rem; background: #fee2e2; color: #b91c1c; border-radius: 0.5rem; margin-bottom: 1rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width: 2rem; height: 2rem;"><path d="M4.5 3.75a3 3 0 00-3 3v.75h21v-.75a3 3 0 00-3-3h-15z" /><path fill-rule="evenodd" d="M22.5 9.75h-21v7.5a3 3 0 003 3h15a3 3 0 003-3v-7.5zm-18 3.75a.75.75 0 01.75-.75h6a.75.75 0 010 1.5h-6a.75.75 0 01-.75-.75zm.75 2.25a.75.75 0 000 1.5h3a.75.75 0 000-1.5h-3z" clip-rule="evenodd" /></svg>
                 </div>
                 <h3 style="font-size: 1.25rem; font-weight: 600; margin-bottom: 0.5rem;">Suppliers</h3>

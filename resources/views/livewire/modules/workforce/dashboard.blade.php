@@ -24,9 +24,9 @@
             <button type="button" wire:click="moveDate(1)" class="wf-btn" title="Next day">›</button>
 
             <div class="wf-group" style="margin-left:.35rem;">
-                <button type="button" wire:click="setAlertScope('day')" class="wf-btn {{ $alertScope === 'day' ? 'wf-btn-primary' : '' }}">Daily</button>
-                <button type="button" wire:click="setAlertScope('week')" class="wf-btn {{ $alertScope === 'week' ? 'wf-btn-primary' : '' }}">Weekly</button>
-                <button type="button" wire:click="setAlertScope('month')" class="wf-btn {{ $alertScope === 'month' ? 'wf-btn-primary' : '' }}">Monthly</button>
+                <button type="button" wire:click="setAlertScope('day')" wire:loading.attr="disabled" class="wf-btn {{ $alertScope === 'day' ? 'wf-btn-primary' : '' }}">Daily</button>
+                <button type="button" wire:click="setAlertScope('week')" wire:loading.attr="disabled" class="wf-btn {{ $alertScope === 'week' ? 'wf-btn-primary' : '' }}">Weekly</button>
+                <button type="button" wire:click="setAlertScope('month')" wire:loading.attr="disabled" class="wf-btn {{ $alertScope === 'month' ? 'wf-btn-primary' : '' }}">Monthly</button>
             </div>
 
             @if($seesAllStations || count($stationOptions) > 1)
@@ -67,13 +67,13 @@
 
     {{-- Tabs --}}
     <div class="wf-tabs" role="tablist" aria-label="Workforce Dashboard sections">
-        <button type="button" role="tab" aria-selected="{{ $tab === 'overview' ? 'true' : 'false' }}" wire:click="setTab('overview')" class="wf-tab {{ $tab === 'overview' ? 'on' : '' }}">
+        <button type="button" role="tab" aria-selected="{{ $tab === 'overview' ? 'true' : 'false' }}" wire:click="setTab('overview')" wire:loading.attr="disabled" class="wf-tab {{ $tab === 'overview' ? 'on' : '' }}">
             Dashboard Overview
         </button>
-        <button type="button" role="tab" aria-selected="{{ $tab === 'requests' ? 'true' : 'false' }}" wire:click="setTab('requests')" class="wf-tab {{ $tab === 'requests' ? 'on' : '' }}">
+        <button type="button" role="tab" aria-selected="{{ $tab === 'requests' ? 'true' : 'false' }}" wire:click="setTab('requests')" wire:loading.attr="disabled" class="wf-tab {{ $tab === 'requests' ? 'on' : '' }}">
             Approval Requests <span class="wf-tab-count">{{ $crossSummary['total_pending'] ?? 0 }}</span>
         </button>
-        <button type="button" role="tab" aria-selected="{{ $tab === 'alerts' ? 'true' : 'false' }}" wire:click="setTab('alerts')" class="wf-tab {{ $tab === 'alerts' ? 'on' : '' }}">
+        <button type="button" role="tab" aria-selected="{{ $tab === 'alerts' ? 'true' : 'false' }}" wire:click="setTab('alerts')" wire:loading.attr="disabled" class="wf-tab {{ $tab === 'alerts' ? 'on' : '' }}">
             Unrecorded Staff &amp; Leave <span class="wf-tab-count">{{ $alerts['summary']['unresolved'] ?? 0 }}</span>
         </button>
     </div>
@@ -213,9 +213,9 @@
 
             <div class="wf-cal-legend">
                 <div style="display:flex;flex-wrap:wrap;gap:.55rem .9rem;align-items:center;">
-                    <span><span class="wf-cal-swatch" style="background:#E3FF3B;border:1px solid #252943;"></span>Hadir Penuh</span>
-                    <span><span class="wf-cal-swatch" style="background:#252943;border:1px solid #363C61;"></span>Ada Tidak Hadir (S/C/A/SPD/ASM/TR)</span>
-                    <span><span class="wf-cal-swatch" style="background:#DEE0ED;border:1px solid #CFD3E4;"></span>Tidak Ada Jadwal Aktif</span>
+                    <span><span class="wf-cal-swatch is-full"></span>Hadir Penuh</span>
+                    <span><span class="wf-cal-swatch is-absent"></span>Ada Tidak Hadir (S/C/A/SPD/ASM/TR)</span>
+                    <span><span class="wf-cal-swatch is-inactive"></span>Tidak Ada Jadwal Aktif</span>
                 </div>
                 <span>Desktop: arahkan kursor ke tanggal. HP: ketuk tanggal untuk melihat daftar tidak hadir.</span>
             </div>
@@ -331,6 +331,7 @@
                             role="tab"
                             aria-selected="{{ $topCategory === 'sakit' ? 'true' : 'false' }}"
                             wire:click="setTopCategory('sakit')"
+                            wire:loading.attr="disabled"
                             class="wf-btn wf-btn-xs {{ $topCategory === 'sakit' ? 'wf-pill-danger' : '' }}"
                             style="border-radius:999px;{{ $topCategory === 'sakit' ? '' : 'background:transparent;border-color:transparent;' }}"
                         >
@@ -341,6 +342,7 @@
                             role="tab"
                             aria-selected="{{ $topCategory === 'cuti' ? 'true' : 'false' }}"
                             wire:click="setTopCategory('cuti')"
+                            wire:loading.attr="disabled"
                             class="wf-btn wf-btn-xs {{ $topCategory === 'cuti' ? 'wf-pill-info' : '' }}"
                             style="border-radius:999px;{{ $topCategory === 'cuti' ? '' : 'background:transparent;border-color:transparent;' }}"
                         >
@@ -352,9 +354,9 @@
                     </span>
                 </div>
                 <div style="display:flex;align-items:center;gap:.4rem;flex-wrap:wrap;">
-                    <button type="button" wire:click="prevTopMonth" class="wf-btn wf-btn-xs" title="Bulan Sebelumnya">&lsaquo; Prev Month</button>
+                    <button type="button" wire:click="prevTopMonth" wire:loading.attr="disabled" class="wf-btn wf-btn-xs" title="Bulan Sebelumnya">&lsaquo; Prev Month</button>
                     <input type="month" wire:model.live="topMonth" class="cbm-form-input" style="width:auto;padding:.2rem .5rem;font-size:.8rem;height:28px;" aria-label="Pilih Bulan Top 10">
-                    <button type="button" wire:click="nextTopMonth" class="wf-btn wf-btn-xs" title="Bulan Berikutnya">Next Month &rsaquo;</button>
+                    <button type="button" wire:click="nextTopMonth" wire:loading.attr="disabled" class="wf-btn wf-btn-xs" title="Bulan Berikutnya">Next Month &rsaquo;</button>
                     <a href="{{ route('attendance.index') }}" wire:navigate class="wf-btn wf-btn-xs">Lihat Detail &rarr;</a>
                 </div>
             </div>

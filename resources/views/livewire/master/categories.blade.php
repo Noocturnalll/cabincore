@@ -35,7 +35,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                     <button type="button" wire:click="edit({{ $category->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $category->id }})" wire:confirm="Hapus kategori {{ $category->kode }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $category->id }})" wire:confirm="Hapus kategori {{ $category->kode }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>

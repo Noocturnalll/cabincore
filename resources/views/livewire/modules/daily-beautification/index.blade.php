@@ -13,7 +13,7 @@
                 <span wire:loading wire:target="syncFromSources">Menarik...</span>
             </button>
             <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.35rem;" title="Download Excel data DBI">
-                <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#3A4EFB);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#10b981);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
@@ -162,7 +162,7 @@
                             <td style="text-align:right;white-space:nowrap;">
                                 @if($cln->is_manual)
                                     <button wire:click="edit({{ $cln->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;">Edit</button>
-                                    <button wire:click="deleteConfirm({{ $cln->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;color:#252943;border-color:rgba(239,68,68,.35);" aria-label="Hapus {{ $cln->aircraft_registration }}">Hapus</button>
+                                    <button wire:click="deleteConfirm({{ $cln->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;color:#ef4444;border-color:rgba(239,68,68,.35);" aria-label="Hapus {{ $cln->aircraft_registration }}">Hapus</button>
                                 @else
                                     <span style="font-size:.72rem;color:var(--cbm-text-muted);">Sync {{ strtoupper((string) $cln->source) }}</span>
                                 @endif
@@ -202,14 +202,14 @@
             <button type="button"
                 wire:click="selectStation('')"
                 class="mod-btn-outline"
-                style="padding:.28rem .72rem;font-size:.74rem;border-radius:9999px;font-weight:700;{{ $stationFilter === '' ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:transparent;' : '' }}">
+                style="padding:.28rem .72rem;font-size:.74rem;border-radius:9999px;font-weight:700;{{ $stationFilter === '' ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
                 Semua STA ({{ number_format(array_sum($ronStationCounts)) }})
             </button>
             @foreach($ronStationCounts as $staCode => $staCount)
                 <button type="button"
                     wire:click="selectStation('{{ $staCode }}')"
                     class="mod-btn-outline"
-                    style="padding:.28rem .72rem;font-size:.74rem;border-radius:9999px;font-weight:700;{{ $stationFilter === $staCode ? 'background:var(--cbm-blue,#3A4EFB);color:#fff;border-color:transparent;' : '' }}">
+                    style="padding:.28rem .72rem;font-size:.74rem;border-radius:9999px;font-weight:700;{{ $stationFilter === $staCode ? 'background:var(--cbm-blue,#355BF5);color:#fff;border-color:transparent;' : '' }}">
                     <strong>{{ $staCode }}</strong>
                     <span style="opacity:.82;">({{ number_format($staCount) }})</span>
                 </button>
@@ -225,18 +225,18 @@
             <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">Pesawat unik: {{ number_format($ronSummary['unique_aircraft'] ?? 0) }} reg</div>
         </div>
         <div class="mod-card" style="padding:.85rem 1.05rem;">
-            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#3A4EFB;">Rata-rata RON / Malam</div>
-            <div style="font-size:1.55rem;font-weight:800;color:#3A4EFB;margin-top:.15rem;">{{ number_format((float) ($ronSummary['avg_per_night'] ?? 0), 1) }}</div>
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#10b981;">Rata-rata RON / Malam</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#10b981;margin-top:.15rem;">{{ number_format((float) ($ronSummary['avg_per_night'] ?? 0), 1) }}</div>
             <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">{{ $stationFilter !== '' ? 'Station '.$stationFilter : 'Seluruh station terfilter' }}</div>
         </div>
         <div class="mod-card" style="padding:.85rem 1.05rem;">
-            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#3A4EFB;">Total Malam Tercatat</div>
-            <div style="font-size:1.55rem;font-weight:800;color:#3A4EFB;margin-top:.15rem;">{{ number_format($ronSummary['total_nights'] ?? 0) }}</div>
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#8b5cf6;">Total Malam Tercatat</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#8b5cf6;margin-top:.15rem;">{{ number_format($ronSummary['total_nights'] ?? 0) }}</div>
             <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">Tanggal dengan aktivitas DBI</div>
         </div>
         <div class="mod-card" style="padding:.85rem 1.05rem;">
-            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#33A4FA;">Station Terbanyak</div>
-            <div style="font-size:1.55rem;font-weight:800;color:#33A4FA;margin-top:.15rem;">{{ $ronSummary['top_station'] ?: '-' }}</div>
+            <div style="font-size:.71rem;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#f59e0b;">Station Terbanyak</div>
+            <div style="font-size:1.55rem;font-weight:800;color:#f59e0b;margin-top:.15rem;">{{ $ronSummary['top_station'] ?: '-' }}</div>
             <div style="font-size:.73rem;color:var(--cbm-text-muted);margin-top:.1rem;">{{ number_format($ronSummary['top_station_count'] ?? 0) }} pesawat RON</div>
         </div>
     </div>
@@ -313,7 +313,7 @@
                             <td style="white-space:nowrap;font-size:.8rem;color:var(--cbm-text-muted);">
                                 {{ number_format($day['dbi_count']) }} log
                                 @if($day['open_count'] > 0)
-                                    <span style="color:#33A4FA;font-weight:700;">({{ $day['open_count'] }} Open)</span>
+                                    <span style="color:#f59e0b;font-weight:700;">({{ $day['open_count'] }} Open)</span>
                                 @endif
                             </td>
                             <td>
@@ -542,7 +542,7 @@
             </div>
             <div class="cbm-modal-footer">
                 <button type="button" wire:click="cancelDelete" class="mod-btn-outline">Batal</button>
-                <button type="button" wire:click="delete" class="mod-btn-primary" style="background:linear-gradient(135deg,#252943,#252943);box-shadow:0 4px .875rem rgba(239,68,68,.4);" wire:loading.attr="disabled" wire:target="delete">
+                <button type="button" wire:click="delete" class="mod-btn-primary" style="background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 4px .875rem rgba(239,68,68,.4);" wire:loading.attr="disabled" wire:target="delete">
                     <span wire:loading.remove wire:target="delete">Ya, hapus</span>
                     <span wire:loading wire:target="delete"><span class="cbm-spinner"></span> Menghapus...</span>
                 </button>

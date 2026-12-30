@@ -14,6 +14,7 @@ use App\Services\Auth\RbacTierService;
 use App\Services\Dashboard\DashboardSummarySyncService;
 use App\Services\Reports\CapacityMeetingRecapService;
 use Carbon\Carbon;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
@@ -809,186 +810,207 @@ class Index extends Component
         }
 
         // 3. Aircraft Backlog Pool (Active fleet ready to be dragged/planned)
-        $scheduledRegsInWeek = $schedules->pluck('ac_reg')->all();
+        if ($this->activeTab === 'schedule') {
+            $scheduledRegsInWeek = $schedules->pluck('ac_reg')->all();
 
-        $aircraftPool = Aircraft::query()
-            ->where('status', 'Aktif')
-            ->whereIn('maskapai', ['BATIK AIR', 'SUPER AIR JET', 'LION AIR', 'WINGS AIR', 'Batik Air', 'Super Air Jet', 'Lion Air', 'Wings Air'])
-            ->whereNotIn('registration', $scheduledRegsInWeek)
-            ->when($this->poolSearch !== '', fn ($q) => $q->where('registration', 'like', '%'.$this->poolSearch.'%'))
-            ->when($this->poolAocFilter !== '', fn ($q) => $q->where('maskapai', $this->poolAocFilter))
-            ->orderBy('registration')
-            ->limit(18)
-            ->get(['id', 'registration', 'maskapai', 'tipe', 'type_raw']);
-
-        // 4. Dynamic Capacity Targets from Database
-        $targets = PpoCapacityTarget::where('year', $this->quarterYear)
-            ->where('quarter', $this->quarter)
-            ->get()
-            ->keyBy('station');
-
-        $targetCgk = $targets->get(PpoSchedule::STATION_CGK)?->target_capacity ?? ($activeStationsMap->get(PpoSchedule::STATION_CGK)?->baseline_capacity ?? $this->baselineCapacityCgk);
-        $targetSub = $targets->get(PpoSchedule::STATION_SUB)?->target_capacity ?? ($activeStationsMap->get(PpoSchedule::STATION_SUB)?->baseline_capacity ?? $this->baselineCapacitySub);
-
-        // Quarterly Calculations & Painting Capacity
-        $quarterMonths = match ($this->quarter) {
-            1 => [1, 2, 3],
-            2 => [4, 5, 6],
-            3 => [7, 8, 9],
-            4 => [10, 11, 12],
-            default => [10, 11, 12],
-        };
-
-        $qStart = Carbon::createFromDate($this->quarterYear, $quarterMonths[0], 1)->startOfDay();
-        $qEnd = Carbon::createFromDate($this->quarterYear, $quarterMonths[2], 1)->endOfMonth()->endOfDay();
-
-        $qSchedules = PpoSchedule::query()
-            ->where('year', $this->quarterYear)
-            ->where('quarter', $this->quarter)
-            ->get();
-
-        $totalTarget = 0;
-        $stationStats = [];
-        foreach ($activeStations as $sta) {
-            $staMeta = $activeStationsMap->get($sta);
-            $staTarget = $targets->get($sta)?->target_capacity ?? ($staMeta?->baseline_capacity ?? 20);
-            $staSchedules = $qSchedules->where('station', $sta);
-            $staCompleted = $staSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
-            $staPct = $staTarget > 0 ? min(100, round(($staCompleted / $staTarget) * 100, 1)) : 0;
-            $totalTarget += $staTarget;
-
-            $stationStats[$sta] = [
-                'code' => $sta,
-                'name' => $staMeta?->station_name ?? $sta,
-                'hangar' => $staMeta?->hangar_facility ?? 'Painting Bay',
-                'pic' => $staMeta?->pic_lead_name ?? 'Team Lead',
-                'target' => $staTarget,
-                'completed' => $staCompleted,
-                'percentage' => $staPct,
-            ];
+            $aircraftPool = Aircraft::query()
+                ->where('status', 'Aktif')
+                ->whereIn('maskapai', ['BATIK AIR', 'SUPER AIR JET', 'LION AIR', 'WINGS AIR', 'Batik Air', 'Super Air Jet', 'Lion Air', 'Wings Air'])
+                ->whereNotIn('registration', $scheduledRegsInWeek)
+                ->when($this->poolSearch !== '', fn ($q) => $q->where('registration', 'like', '%'.$this->poolSearch.'%'))
+                ->when($this->poolAocFilter !== '', fn ($q) => $q->where('maskapai', $this->poolAocFilter))
+                ->orderBy('registration')
+                ->limit(18)
+                ->get(['id', 'registration', 'maskapai', 'tipe', 'type_raw']);
+        } else {
+            $aircraftPool = collect();
         }
 
-        $totalCompleted = $qSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
-        $totalInProgress = $qSchedules->where('status', PpoSchedule::STATUS_IN_PROGRESS)->count();
-        $totalPlanned = $qSchedules->where('status', PpoSchedule::STATUS_PLANNED)->count();
-        $totalHandled = $qSchedules->count();
+        // 4. Dynamic Capacity Targets & Quarterly Calculations (Tab: quarterly)
+        $quarterData = [];
+        if ($this->activeTab === 'quarterly') {
+            $targets = PpoCapacityTarget::where('year', $this->quarterYear)
+                ->where('quarter', $this->quarter)
+                ->get()
+                ->keyBy('station');
 
-        $achievementPct = $totalTarget > 0 ? min(100, round(($totalCompleted / $totalTarget) * 100, 1)) : 0;
+            $targetCgk = $targets->get(PpoSchedule::STATION_CGK)?->target_capacity ?? ($activeStationsMap->get(PpoSchedule::STATION_CGK)?->baseline_capacity ?? $this->baselineCapacityCgk);
+            $targetSub = $targets->get(PpoSchedule::STATION_SUB)?->target_capacity ?? ($activeStationsMap->get(PpoSchedule::STATION_SUB)?->baseline_capacity ?? $this->baselineCapacitySub);
 
-        // Station breakdown
-        $cgkSchedules = $qSchedules->where('station', PpoSchedule::STATION_CGK);
-        $subSchedules = $qSchedules->where('station', PpoSchedule::STATION_SUB);
+            $quarterMonths = match ($this->quarter) {
+                1 => [1, 2, 3],
+                2 => [4, 5, 6],
+                3 => [7, 8, 9],
+                4 => [10, 11, 12],
+                default => [10, 11, 12],
+            };
 
-        $cgkCompleted = $cgkSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
-        $subCompleted = $subSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
+            $qStart = Carbon::createFromDate($this->quarterYear, $quarterMonths[0], 1)->startOfDay();
+            $qEnd = Carbon::createFromDate($this->quarterYear, $quarterMonths[2], 1)->endOfMonth()->endOfDay();
 
-        $cgkPct = $targetCgk > 0 ? min(100, round(($cgkCompleted / $targetCgk) * 100, 1)) : 0;
-        $subPct = $targetSub > 0 ? min(100, round(($subCompleted / $targetSub) * 100, 1)) : 0;
+            $qSchedules = PpoSchedule::query()
+                ->where('year', $this->quarterYear)
+                ->where('quarter', $this->quarter)
+                ->get();
 
-        // AOC Breakdown
-        $aocList = ['BATIK AIR', 'SUPER AIR JET', 'LION AIR', 'WINGS AIR'];
-        $aocBreakdown = [];
-        foreach ($aocList as $aoc) {
-            $filtered = $qSchedules->filter(fn ($s) => strtoupper(trim((string) $s->operator)) === $aoc);
-            $aocBreakdown[$aoc] = [
-                'total' => $filtered->count(),
-                'completed' => $filtered->where('status', PpoSchedule::STATUS_COMPLETED)->count(),
-                'in_progress' => $filtered->where('status', PpoSchedule::STATUS_IN_PROGRESS)->count(),
-                'planned' => $filtered->where('status', PpoSchedule::STATUS_PLANNED)->count(),
-            ];
-        }
+            $totalTarget = 0;
+            $stationStats = [];
+            foreach ($activeStations as $sta) {
+                $staMeta = $activeStationsMap->get($sta);
+                $staTarget = $targets->get($sta)?->target_capacity ?? ($staMeta?->baseline_capacity ?? 20);
+                $staSchedules = $qSchedules->where('station', $sta);
+                $staCompleted = $staSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
+                $staPct = $staTarget > 0 ? min(100, round(($staCompleted / $staTarget) * 100, 1)) : 0;
+                $totalTarget += $staTarget;
 
-        // Component Defect Breakdown (Item 5)
-        $allAreas = PpoSchedule::componentAreas();
-        $defectBreakdown = [];
-        foreach ($allAreas as $areaKey => $areaLabel) {
-            $areaItems = $qSchedules->where('component_area', $areaKey);
-            $count = $areaItems->count();
-            if ($count > 0 || in_array($areaKey, [PpoSchedule::AREA_RADOME, PpoSchedule::AREA_ENGINE_COWLING, PpoSchedule::AREA_WING_TIP], true)) {
-                $pct = $totalHandled > 0 ? round(($count / $totalHandled) * 100, 1) : 0;
-                $defectBreakdown[] = [
-                    'key' => $areaKey,
-                    'label' => $areaLabel,
-                    'count' => $count,
-                    'completed' => $areaItems->where('status', PpoSchedule::STATUS_COMPLETED)->count(),
-                    'percentage' => $pct,
+                $stationStats[$sta] = [
+                    'code' => $sta,
+                    'name' => $staMeta?->station_name ?? $sta,
+                    'hangar' => $staMeta?->hangar_facility ?? 'Painting Bay',
+                    'pic' => $staMeta?->pic_lead_name ?? 'Team Lead',
+                    'target' => $staTarget,
+                    'completed' => $staCompleted,
+                    'percentage' => $staPct,
                 ];
             }
+
+            $totalCompleted = $qSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
+            $totalInProgress = $qSchedules->where('status', PpoSchedule::STATUS_IN_PROGRESS)->count();
+            $totalPlanned = $qSchedules->where('status', PpoSchedule::STATUS_PLANNED)->count();
+            $totalHandled = $qSchedules->count();
+
+            $achievementPct = $totalTarget > 0 ? min(100, round(($totalCompleted / $totalTarget) * 100, 1)) : 0;
+
+            $cgkSchedules = $qSchedules->where('station', PpoSchedule::STATION_CGK);
+            $subSchedules = $qSchedules->where('station', PpoSchedule::STATION_SUB);
+
+            $cgkCompleted = $cgkSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
+            $subCompleted = $subSchedules->where('status', PpoSchedule::STATUS_COMPLETED)->count();
+
+            $cgkPct = $targetCgk > 0 ? min(100, round(($cgkCompleted / $targetCgk) * 100, 1)) : 0;
+            $subPct = $targetSub > 0 ? min(100, round(($subCompleted / $targetSub) * 100, 1)) : 0;
+
+            $aocList = ['BATIK AIR', 'SUPER AIR JET', 'LION AIR', 'WINGS AIR'];
+            $aocBreakdown = [];
+            foreach ($aocList as $aoc) {
+                $filtered = $qSchedules->filter(fn ($s) => strtoupper(trim((string) $s->operator)) === $aoc);
+                $aocBreakdown[$aoc] = [
+                    'total' => $filtered->count(),
+                    'completed' => $filtered->where('status', PpoSchedule::STATUS_COMPLETED)->count(),
+                    'in_progress' => $filtered->where('status', PpoSchedule::STATUS_IN_PROGRESS)->count(),
+                    'planned' => $filtered->where('status', PpoSchedule::STATUS_PLANNED)->count(),
+                ];
+            }
+
+            $allAreas = PpoSchedule::componentAreas();
+            $defectBreakdown = [];
+            foreach ($allAreas as $areaKey => $areaLabel) {
+                $areaItems = $qSchedules->where('component_area', $areaKey);
+                $count = $areaItems->count();
+                if ($count > 0 || in_array($areaKey, [PpoSchedule::AREA_RADOME, PpoSchedule::AREA_ENGINE_COWLING, PpoSchedule::AREA_WING_TIP], true)) {
+                    $pct = $totalHandled > 0 ? round(($count / $totalHandled) * 100, 1) : 0;
+                    $defectBreakdown[] = [
+                        'key' => $areaKey,
+                        'label' => $areaLabel,
+                        'count' => $count,
+                        'completed' => $areaItems->where('status', PpoSchedule::STATUS_COMPLETED)->count(),
+                        'percentage' => $pct,
+                    ];
+                }
+            }
+            usort($defectBreakdown, fn ($a, $b) => $b['count'] <=> $a['count']);
+
+            $quarterData = [
+                'year' => $this->quarterYear,
+                'quarter' => $this->quarter,
+                'date_range' => $qStart->format('d M').' - '.$qEnd->format('d M Y'),
+                'target_total' => $totalTarget,
+                'target_cgk' => $targetCgk,
+                'target_sub' => $targetSub,
+                'total_handled' => $totalHandled,
+                'total_completed' => $totalCompleted,
+                'total_in_progress' => $totalInProgress,
+                'total_planned' => $totalPlanned,
+                'achievement_pct' => $achievementPct,
+                'cgk_completed' => $cgkCompleted,
+                'cgk_pct' => $cgkPct,
+                'sub_completed' => $subCompleted,
+                'sub_pct' => $subPct,
+                'station_stats' => $stationStats,
+                'aoc_breakdown' => $aocBreakdown,
+                'defect_breakdown' => $defectBreakdown,
+            ];
         }
-        usort($defectBreakdown, fn ($a, $b) => $b['count'] <=> $a['count']);
 
-        $quarterData = [
-            'year' => $this->quarterYear,
-            'quarter' => $this->quarter,
-            'date_range' => $qStart->format('d M').' - '.$qEnd->format('d M Y'),
-            'target_total' => $totalTarget,
-            'target_cgk' => $targetCgk,
-            'target_sub' => $targetSub,
-            'total_handled' => $totalHandled,
-            'total_completed' => $totalCompleted,
-            'total_in_progress' => $totalInProgress,
-            'total_planned' => $totalPlanned,
-            'achievement_pct' => $achievementPct,
-            'cgk_completed' => $cgkCompleted,
-            'cgk_pct' => $cgkPct,
-            'sub_completed' => $subCompleted,
-            'sub_pct' => $subPct,
-            'station_stats' => $stationStats,
-            'aoc_breakdown' => $aocBreakdown,
-            'defect_breakdown' => $defectBreakdown,
-        ];
+        // 5. Tools & Material Cat Availability at CGK & SUB (Tab: schedule)
+        if ($this->activeTab === 'schedule') {
+            $cgkAirport = Airport::where('kode', 'CGK')->first();
+            $subAirport = Airport::where('kode', 'SUB')->first();
 
-        // 5. Tools & Material Cat Availability at CGK & SUB (Item 4)
-        $cgkAirport = Airport::where('kode', 'CGK')->first();
-        $subAirport = Airport::where('kode', 'SUB')->first();
+            $cgkTools = $cgkAirport ? ToolEquipment::where('airport_id', $cgkAirport->id)
+                ->where(function ($q) {
+                    $q->where('category', 'like', '%Paint%')
+                        ->orWhere('nama', 'like', '%Spray Gun%')
+                        ->orWhere('nama', 'like', '%Paint%');
+                })->get() : collect();
 
-        $cgkTools = $cgkAirport ? ToolEquipment::where('airport_id', $cgkAirport->id)
-            ->where(function ($q) {
-                $q->where('category', 'like', '%Paint%')
-                    ->orWhere('nama', 'like', '%Spray Gun%')
-                    ->orWhere('nama', 'like', '%Paint%');
-            })->get() : collect();
+            $subTools = $subAirport ? ToolEquipment::where('airport_id', $subAirport->id)
+                ->where(function ($q) {
+                    $q->where('category', 'like', '%Paint%')
+                        ->orWhere('nama', 'like', '%Spray Gun%')
+                        ->orWhere('nama', 'like', '%Paint%');
+                })->get() : collect();
 
-        $subTools = $subAirport ? ToolEquipment::where('airport_id', $subAirport->id)
-            ->where(function ($q) {
-                $q->where('category', 'like', '%Paint%')
-                    ->orWhere('nama', 'like', '%Spray Gun%')
-                    ->orWhere('nama', 'like', '%Paint%');
-            })->get() : collect();
-
-        $paintingMaterials = [
-            'cgk' => [
-                'items_count' => $cgkTools->count(),
-                'total_stock' => $cgkTools->sum('stok'),
-                'is_ready' => $cgkTools->where('kondisi', ToolEquipment::KONDISI_SERVICEABLE)->count() > 0,
-                'items' => $cgkTools,
-            ],
-            'sub' => [
-                'items_count' => $subTools->count(),
-                'total_stock' => $subTools->sum('stok'),
-                'is_ready' => $subTools->where('kondisi', ToolEquipment::KONDISI_SERVICEABLE)->count() > 0,
-                'items' => $subTools,
-            ],
-        ];
+            $paintingMaterials = [
+                'cgk' => [
+                    'items_count' => $cgkTools->count(),
+                    'total_stock' => $cgkTools->sum('stok'),
+                    'is_ready' => $cgkTools->where('kondisi', ToolEquipment::KONDISI_SERVICEABLE)->count() > 0,
+                    'items' => $cgkTools,
+                ],
+                'sub' => [
+                    'items_count' => $subTools->count(),
+                    'total_stock' => $subTools->sum('stok'),
+                    'is_ready' => $subTools->where('kondisi', ToolEquipment::KONDISI_SERVICEABLE)->count() > 0,
+                    'items' => $subTools,
+                ],
+            ];
+        } else {
+            $paintingMaterials = [
+                'cgk' => ['items_count' => 0, 'total_stock' => 0, 'is_ready' => false, 'items' => collect()],
+                'sub' => ['items_count' => 0, 'total_stock' => 0, 'is_ready' => false, 'items' => collect()],
+            ];
+        }
 
         // 6. Existing defect records for Tab 3 (Logs)
-        $sampleRecords = PpoSchedule::query()
-            ->when($this->search !== '', fn ($q) => $q->where(function ($sq) {
-                $sq->where('ac_reg', 'like', '%'.$this->search.'%')
-                    ->orWhere('work_scope', 'like', '%'.$this->search.'%')
-                    ->orWhere('component_area', 'like', '%'.$this->search.'%')
-                    ->orWhere('technician_lead', 'like', '%'.$this->search.'%')
-                    ->orWhere('notes', 'like', '%'.$this->search.'%');
-            }))
-            ->when($this->logStationFilter !== '', fn ($q) => $q->where('station', $this->logStationFilter))
-            ->when($this->logStatusFilter !== '', fn ($q) => $q->where('status', $this->logStatusFilter))
-            ->when($this->logAreaFilter !== '', fn ($q) => $q->where('component_area', $this->logAreaFilter))
-            ->orderByDesc('plan_date')
-            ->scrollPaginate(25);
+        if ($this->activeTab === 'logs') {
+            $sampleRecords = PpoSchedule::query()
+                ->when($this->search !== '', fn ($q) => $q->where(function ($sq) {
+                    $sq->where('ac_reg', 'like', '%'.$this->search.'%')
+                        ->orWhere('work_scope', 'like', '%'.$this->search.'%')
+                        ->orWhere('component_area', 'like', '%'.$this->search.'%')
+                        ->orWhere('technician_lead', 'like', '%'.$this->search.'%')
+                        ->orWhere('notes', 'like', '%'.$this->search.'%');
+                }))
+                ->when($this->logStationFilter !== '', fn ($q) => $q->where('station', $this->logStationFilter))
+                ->when($this->logStatusFilter !== '', fn ($q) => $q->where('status', $this->logStatusFilter))
+                ->when($this->logAreaFilter !== '', fn ($q) => $q->where('component_area', $this->logAreaFilter))
+                ->orderByDesc('plan_date')
+                ->scrollPaginate(25);
+        } else {
+            $sampleRecords = new LengthAwarePaginator([], 0, 25, 1);
+        }
 
-        $recapService = app(CapacityMeetingRecapService::class);
-        $meetingStart = Carbon::parse($this->meetingWeekStart ?: $this->weekStart)->startOfDay();
-        $staFilter = $this->stationFilter !== '' ? $this->stationFilter : null;
+        if ($this->activeTab === 'meeting') {
+            $recapService = app(CapacityMeetingRecapService::class);
+            $meetingStart = Carbon::parse($this->meetingWeekStart ?: $this->weekStart)->startOfDay();
+            $staFilter = $this->stationFilter !== '' ? $this->stationFilter : null;
+            $meetingRecap = $recapService->ppoWeeklyMeetingRecap($meetingStart, $staFilter);
+            $paintingCapacityMatrix = $recapService->paintingCapacityMatrix($meetingStart, $staFilter);
+        } else {
+            $meetingRecap = [];
+            $paintingCapacityMatrix = [];
+        }
 
         return view('livewire.modules.ppo.index', [
             'weekDays' => $weekDays,
@@ -1002,9 +1024,9 @@ class Index extends Component
             'componentAreas' => PpoSchedule::componentAreas(),
             'activeStations' => $activeStations,
             'activeStationsMap' => $activeStationsMap,
-            'allMasterStations' => PpoStation::orderBy('sort_order')->get(),
-            'meetingRecap' => $recapService->ppoWeeklyMeetingRecap($meetingStart, $staFilter),
-            'paintingCapacityMatrix' => $recapService->paintingCapacityMatrix($meetingStart, $staFilter),
+            'allMasterStations' => $this->showStationManageModal ? PpoStation::orderBy('sort_order')->get() : collect(),
+            'meetingRecap' => $meetingRecap,
+            'paintingCapacityMatrix' => $paintingCapacityMatrix,
         ])->layout('components.layouts.app', ['title' => 'Paint Peel Off (PPO)']);
     }
 }

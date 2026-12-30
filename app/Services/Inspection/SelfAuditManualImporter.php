@@ -5,6 +5,7 @@ namespace App\Services\Inspection;
 use App\Models\Aircraft;
 use App\Models\SelfAudit;
 use App\Models\SelfAuditPlan;
+use App\Support\SelfAuditChecklistResponseParser;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -202,6 +203,50 @@ class SelfAuditManualImporter
             $isOpenStatus = in_array(strtoupper($rawStatus), ['OPEN', 'FINDING', 'DEFECT', 'UNSAT', 'UNSATISFIED', 'IN PROGRESS'], true);
 
             if ($isStandardChecklistMode) {
+                if (SelfAuditChecklistResponseParser::isSerialized($rawResponse)) {
+                    $parsed = SelfAuditChecklistResponseParser::parse($rawResponse);
+
+                    foreach ($parsed['items'] as $parsedKey => $parsedStatus) {
+                        if (($groups[$groupKey]['item_responses'][$parsedKey] ?? null) !== 'UN') {
+                            $groups[$groupKey]['item_responses'][$parsedKey] = $parsedStatus;
+                        }
+                    }
+
+                    $defectTotal = count($parsed['defects']);
+                    foreach ($parsed['defects'] as $dIdx => $defect) {
+                        $desc = $defect['description'] !== ''
+                            ? $defect['description']
+                            : "Defect in area {$defect['category_code']}";
+
+                        $refNote = $defect['ref'] !== '' ? "Ref: {$defect['ref']}" : '';
+                        $entryCorrective = trim($corrective !== '' && $refNote !== ''
+                            ? "{$corrective} ({$refNote})"
+                            : ($corrective !== '' ? $corrective : $refNote));
+
+                        $entryNoFinding = null;
+                        if ($keyIndex !== '') {
+                            if ($defectTotal === 1 && strlen($keyIndex) <= 50) {
+                                $entryNoFinding = $keyIndex;
+                            } elseif ($defectTotal > 1) {
+                                $suffix = '-'.($dIdx + 1);
+                                $entryNoFinding = substr($keyIndex, 0, 50 - strlen($suffix)).$suffix;
+                            }
+                        }
+
+                        $groups[$groupKey]['item_responses'][$defect['item_key']] = 'UN';
+                        $groups[$groupKey]['defects_by_item'][$defect['item_key']][] = [
+                            'defect_description' => $desc,
+                            'severity' => $severity,
+                            'corrective_action' => $entryCorrective,
+                            'part_category' => $partCategory,
+                            'no_finding' => $entryNoFinding,
+                            'is_closed' => $isClosedStatus,
+                        ];
+                    }
+
+                    continue;
+                }
+
                 $respUpper = strtoupper($rawResponse);
                 $isSatResp = in_array($respUpper, ['SAT', 'SATISFIED', 'OK', 'PASS', 'PASSED', 'YES', 'COMPLY'], true);
                 $isNaResp = in_array($respUpper, ['N/A', 'NA', 'NOT APPLICABLE'], true);

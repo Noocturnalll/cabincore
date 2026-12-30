@@ -18,13 +18,13 @@
                 <span style="font-size: 0.72rem; color: var(--cbm-text-muted); font-weight: 600;">
                     ({{ $dateFormatted }})
                 </span>
-                <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #3A4EFB; border: 1px solid rgba(16, 185, 129, 0.32);">
-                    <span style="width: 6px; height: 6px; border-radius: 999px; background: #3A4EFB; display: inline-block;"></span>
+                <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.32);">
+                    <span style="width: 6px; height: 6px; border-radius: 999px; background: #10b981; display: inline-block;"></span>
                     {{ $khCard['reported_count'] }}/{{ $khCard['total_stations'] }} Sudah Input
                 </span>
                 @if(($khCard['missing_count'] ?? 0) > 0)
-                    <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(239, 68, 68, 0.14); color: #252943; border: 1px solid rgba(239, 68, 68, 0.32);">
-                        <span style="width: 6px; height: 6px; border-radius: 999px; background: #252943; display: inline-block;"></span>
+                    <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(239, 68, 68, 0.14); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.32);">
+                        <span style="width: 6px; height: 6px; border-radius: 999px; background: #ef4444; display: inline-block;"></span>
                         {{ $khCard['missing_count'] }} Belum Input
                     </span>
                 @endif
@@ -32,10 +32,10 @@
 
             <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
                 <span style="display: inline-flex; align-items: center; gap: 0.28rem; font-size: 0.68rem; color: var(--cbm-text-muted); font-weight: 600;">
-                    <span style="width: 8px; height: 8px; border-radius: 2px; background: #3A4EFB; display: inline-block;"></span> Hijau = Sudah Input
+                    <span style="width: 8px; height: 8px; border-radius: 2px; background: #10b981; display: inline-block;"></span> Hijau = Sudah Input
                 </span>
                 <span style="display: inline-flex; align-items: center; gap: 0.28rem; font-size: 0.68rem; color: var(--cbm-text-muted); font-weight: 600;">
-                    <span style="width: 8px; height: 8px; border-radius: 2px; background: #252943; display: inline-block;"></span> Merah = Belum Input
+                    <span style="width: 8px; height: 8px; border-radius: 2px; background: #ef4444; display: inline-block;"></span> Merah = Belum Input
                 </span>
                 @if(\Illuminate\Support\Facades\Route::has('modules.reporting'))
                     <a href="{{ route('modules.reporting') }}" wire:navigate class="mod-btn-outline" style="font-size: 0.7rem; padding: 0.2rem 0.55rem; text-decoration: none;">
@@ -52,7 +52,7 @@
                     $ok = $sta['has_data'];
                     $bg = $ok ? 'rgba(16, 185, 129, 0.16)' : 'rgba(239, 68, 68, 0.16)';
                     $border = $ok ? 'rgba(16, 185, 129, 0.48)' : 'rgba(239, 68, 68, 0.48)';
-                    $color = $ok ? '#3A4EFB' : '#252943';
+                    $color = $ok ? '#10b981' : '#ef4444';
                 @endphp
                 <span
                     title="{{ $sta['korhub'] }} • {{ $sta['code'] }} — {{ $sta['summary'] }}"
@@ -81,13 +81,13 @@
                 <span style="font-size: 0.72rem; color: var(--cbm-text-muted); font-weight: 600;">
                     ({{ $natDateFormatted }})
                 </span>
-                <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #3A4EFB; border: 1px solid rgba(16, 185, 129, 0.32);">
-                    <span style="width: 6px; height: 6px; border-radius: 999px; background: #3A4EFB; display: inline-block;"></span>
+                <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.32);">
+                    <span style="width: 6px; height: 6px; border-radius: 999px; background: #10b981; display: inline-block;"></span>
                     {{ $natCard['reported_count'] }}/{{ $natCard['total_stations'] }} Sudah Input
                 </span>
                 @if(($natCard['missing_count'] ?? 0) > 0)
-                    <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(239, 68, 68, 0.14); color: #252943; border: 1px solid rgba(239, 68, 68, 0.32);">
-                        <span style="width: 6px; height: 6px; border-radius: 999px; background: #252943; display: inline-block;"></span>
+                    <span style="display: inline-flex; align-items: center; gap: 0.3rem; font-size: 0.7rem; font-weight: 800; padding: 0.14rem 0.5rem; border-radius: 999px; background: rgba(239, 68, 68, 0.14); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.32);">
+                        <span style="width: 6px; height: 6px; border-radius: 999px; background: #ef4444; display: inline-block;"></span>
                         {{ $natCard['missing_count'] }} Belum Input
                     </span>
                 @endif
@@ -113,7 +113,7 @@
                     $ok = $sta['has_data'];
                     $bg = $ok ? 'rgba(16, 185, 129, 0.14)' : 'rgba(239, 68, 68, 0.14)';
                     $border = $ok ? 'rgba(16, 185, 129, 0.42)' : 'rgba(239, 68, 68, 0.42)';
-                    $color = $ok ? '#3A4EFB' : '#252943';
+                    $color = $ok ? '#10b981' : '#ef4444';
                 @endphp
                 <span
                     title="{{ $sta['korhub'] }} • {{ $sta['code'] }} — {{ $sta['summary'] }}"

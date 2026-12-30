@@ -158,10 +158,10 @@
                     <path d="M 28,128 L 52,110 L 58,132 L 40,145 Z M 28,174 L 52,192 L 58,170 L 40,157 Z" fill="rgba(53,91,245,0.22)" stroke="rgba(53,91,245,0.55)" stroke-width="1.2" />
                     {{-- FWD & AFT Entry Door Labels --}}
                     <text x="112" y="12" font-size="8.5" font-weight="800" fill="var(--cbm-text-muted)" text-anchor="middle">FWD EXIT (1R)</text>
-                    <text x="432" y="12" font-size="8.5" font-weight="800" fill="#3A4EFB" text-anchor="middle">OVERWING EXIT RH</text>
+                    <text x="432" y="12" font-size="8.5" font-weight="800" fill="#10b981" text-anchor="middle">OVERWING EXIT RH</text>
                     <text x="942" y="12" font-size="8.5" font-weight="800" fill="var(--cbm-text-muted)" text-anchor="middle">AFT EXIT (2R)</text>
                     <text x="112" y="297" font-size="8.5" font-weight="800" fill="var(--cbm-text-muted)" text-anchor="middle">FWD ENTRY (1L)</text>
-                    <text x="432" y="297" font-size="8.5" font-weight="800" fill="#3A4EFB" text-anchor="middle">OVERWING EXIT LH</text>
+                    <text x="432" y="297" font-size="8.5" font-weight="800" fill="#10b981" text-anchor="middle">OVERWING EXIT LH</text>
                     <text x="942" y="297" font-size="8.5" font-weight="800" fill="var(--cbm-text-muted)" text-anchor="middle">AFT ENTRY (2L)</text>
                 @endif
 
@@ -194,7 +194,7 @@
                             rx="3"
                             fill="{{ $p['color'] }}"
                             :fill-opacity="selectedPanel && selectedPanel.code === '{{ $pCode }}' ? 0.98 : 0.82"
-                            :stroke="selectedPanel && selectedPanel.code === '{{ $pCode }}' ? '#3A4EFB' : '{{ $pOpen > 0 ? '#252943' : ($pClosed > 0 ? '#3A4EFB' : '#1e293b') }}'"
+                            :stroke="selectedPanel && selectedPanel.code === '{{ $pCode }}' ? '#355BF5' : '{{ $pOpen > 0 ? '#ef4444' : ($pClosed > 0 ? '#10b981' : '#1e293b') }}'"
                             :stroke-width="selectedPanel && selectedPanel.code === '{{ $pCode }}' ? 2.8 : {{ $pOpen > 0 ? 2.2 : 1.1 }}"
                         />
                         <text
@@ -209,9 +209,9 @@
                         >{{ $pCode }}</text>
 
                         @if($pOpen > 0)
-                            <circle cx="{{ $p['x'] + $p['w'] - 6 }}" cy="{{ $p['y'] + 6 }}" r="4.5" fill="#252943" stroke="#ffffff" stroke-width="1.2" />
+                            <circle cx="{{ $p['x'] + $p['w'] - 6 }}" cy="{{ $p['y'] + 6 }}" r="4.5" fill="#ef4444" stroke="#ffffff" stroke-width="1.2" />
                         @elseif($pClosed > 0)
-                            <circle cx="{{ $p['x'] + $p['w'] - 6 }}" cy="{{ $p['y'] + 6 }}" r="4" fill="#3A4EFB" stroke="#ffffff" stroke-width="1.1" />
+                            <circle cx="{{ $p['x'] + $p['w'] - 6 }}" cy="{{ $p['y'] + 6 }}" r="4" fill="#10b981" stroke="#ffffff" stroke-width="1.1" />
                         @endif
                     </g>
                 @endforeach
@@ -221,8 +221,8 @@
         <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-top: 0.5rem; font-size: 0.7rem; color: var(--cbm-text-muted);">
             <span>Klik panel karpet di atas untuk melihat <strong>Part Number resmi</strong>, <strong>dimensi (cm)</strong>, kode <strong>Interchangeable (I.W)</strong>, dan riwayat defect terkait.</span>
             <div style="display: inline-flex; align-items: center; gap: 0.75rem;">
-                <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span style="width: 9px; height: 9px; border-radius: 999px; background: #252943; display: inline-block;"></span> Defect Open</span>
-                <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span style="width: 9px; height: 9px; border-radius: 999px; background: #3A4EFB; display: inline-block;"></span> Pernah Dikerjakan (Closed)</span>
+                <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span style="width: 9px; height: 9px; border-radius: 999px; background: #ef4444; display: inline-block;"></span> Defect Open</span>
+                <span style="display: inline-flex; align-items: center; gap: 0.3rem;"><span style="width: 9px; height: 9px; border-radius: 999px; background: #10b981; display: inline-block;"></span> Pernah Dikerjakan (Closed)</span>
             </div>
         </div>
     </div>

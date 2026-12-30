@@ -2787,25 +2787,25 @@ class Dashboard extends Component
             $status = 'optimal';
             $statusLabel = 'NO DJA';
             $statusBadgeClass = 'cbm-insight-optimal';
-            $statusColor = '#3A4EFB';
+            $statusColor = '#10b981';
             $headline = 'Tidak ada DJA aktif pada cakupan ini.';
         } elseif ($djaRate >= 80 && $djaOpen <= 10) {
             $status = 'optimal';
             $statusLabel = 'ON TRACK';
             $statusBadgeClass = 'cbm-insight-optimal';
-            $statusColor = '#E3FF3B';
+            $statusColor = '#10b981';
             $headline = "Close rate DJA {$djaRate}%, {$djaClosed} dari {$djaDeploy} selesai, {$djaOpen} Open.";
         } elseif ($djaRate >= 60 || $djaOpen <= 25) {
             $status = 'warning';
             $statusLabel = 'WATCH';
             $statusBadgeClass = 'cbm-insight-warning';
-            $statusColor = '#33A4FA';
+            $statusColor = '#f59e0b';
             $headline = "Close rate DJA {$djaRate}%, {$djaClosed} dari {$djaDeploy} selesai, {$djaOpen} Open.";
         } else {
             $status = 'critical';
             $statusLabel = 'BACKLOG';
             $statusBadgeClass = 'cbm-insight-critical';
-            $statusColor = '#252943';
+            $statusColor = '#ef4444';
             $headline = "Close rate DJA {$djaRate}%, {$djaOpen} dari {$djaDeploy} belum Closed.";
         }
 
@@ -2855,7 +2855,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'High',
                 'badge' => 'Material Allocation',
-                'tone' => '#3A4EFB',
+                'tone' => '#ef4444',
                 'title' => "Part Expediting: Station {$topStation}",
                 'description' => "Koordinasi material NS ke Station {$topStation} untuk A/C RON.",
             ];
@@ -2863,7 +2863,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'High',
                 'badge' => 'RON Ground Time',
-                'tone' => '#3A4EFB',
+                'tone' => '#ef4444',
                 'title' => "Ground Time: Station {$topStation}",
                 'description' => "Pakai ground time panjang di Station {$topStation} untuk item Code TC.",
             ];
@@ -2871,7 +2871,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'High',
                 'badge' => 'Backlog Clearance',
-                'tone' => '#3A4EFB',
+                'tone' => '#ef4444',
                 'title' => "Backlog: Station {$topStation}",
                 'description' => "Fokuskan shift malam di Station {$topStation} untuk {$topStationCount} Open.",
             ];
@@ -2882,7 +2882,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'Medium',
                 'badge' => 'Escalation',
-                'tone' => '#252943',
+                'tone' => '#f59e0b',
                 'title' => 'Recurring No Spare',
                 'description' => "Eskalasi {$recurringCount} A/C recurring No Spare ke Material Planning.",
             ];
@@ -2890,7 +2890,7 @@ class Dashboard extends Component
             $recommendations[] = [
                 'priority' => 'Medium',
                 'badge' => 'Task Follow-up',
-                'tone' => '#252943',
+                'tone' => '#f59e0b',
                 'title' => "Holding Code {$topCode} Monitoring",
                 'description' => "Follow up {$topCodeCount} item holding code {$topCode}.",
             ];

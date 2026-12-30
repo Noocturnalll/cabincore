@@ -184,7 +184,7 @@
                             <td style="text-align: center; font-weight: 800; color: var(--cbm-text, #F5F5F7);">
                                 {{ $row['dce_actual'] }}
                             </td>
-                            <td style="text-align: center; font-weight: 800; color: {{ $row['dc_actual'] >= $row['dc_target'] && $row['dc_target'] > 0 ? 'var(--cbm-status-success, #33A4FA)' : 'var(--cbm-text, #F5F5F7)' }};">
+                            <td style="text-align: center; font-weight: 800; color: {{ $row['dc_actual'] >= $row['dc_target'] && $row['dc_target'] > 0 ? 'var(--cbm-status-success, #3DDC97)' : 'var(--cbm-text, #F5F5F7)' }};">
                                 {{ $row['dc_actual'] }} / {{ $row['dc_target'] }}
                             </td>
                             <td style="text-align: center; font-weight: 700; color: var(--cbm-status-warning-text, #FFD08A);">
@@ -197,7 +197,7 @@
                                 @if($row['dc_target'] > 0)
                                     <div style="display: flex; align-items: center; gap: 0.45rem; justify-content: center;">
                                         <div style="flex: 1; background: var(--cbm-border, #34333C); height: 6px; border-radius: 999px; overflow: hidden; min-width: 60px;">
-                                            <div style="background: {{ $dcPct >= 100 ? '#33A4FA' : ($dcPct >= 50 ? '#33A4FA' : '#33A4FA') }}; width: {{ min(100, $dcPct) }}%; height: 100%; border-radius: 999px;"></div>
+                                            <div style="background: {{ $dcPct >= 100 ? '#3DDC97' : ($dcPct >= 50 ? '#5B7FFF' : '#FFB84D') }}; width: {{ min(100, $dcPct) }}%; height: 100%; border-radius: 999px;"></div>
                                         </div>
                                         <span style="font-size: 0.74rem; font-weight: 700; color: {{ $dcPct >= 100 ? 'var(--cbm-status-success-text, #7BEBB8)' : 'var(--cbm-text-muted, #A09FAB)' }}; width: 40px; text-align: right; font-variant-numeric: tabular-nums;">
                                             {{ $dcPct }}%
@@ -290,7 +290,7 @@
                             <td style="text-align: center; font-weight: 800; color: var(--cbm-text, #F5F5F7);">{{ $aoc['dci_total'] }}</td>
                             <td style="text-align: center; font-weight: 700; color: {{ $aoc['dci_pct'] >= 100 ? 'var(--cbm-status-success-text, #7BEBB8)' : 'var(--cbm-status-warning-text, #FFD08A)' }};">{{ $aoc['dci_pct'] }}%</td>
 
-                            <td style="text-align: center; font-weight: 800; color: var(--cbm-blue, #33A4FA);">{{ $aoc['total_ac'] }}</td>
+                            <td style="text-align: center; font-weight: 800; color: var(--cbm-blue, #5B7FFF);">{{ $aoc['total_ac'] }}</td>
                             <td style="text-align: center; font-weight: 800; color: {{ $aoc['overall_pct'] >= 100 ? 'var(--cbm-status-success-text, #7BEBB8)' : 'var(--cbm-status-warning-text, #FFD08A)' }};">
                                 {{ $aoc['overall_pct'] }}%
                             </td>
@@ -323,14 +323,14 @@
                                     Target DCI (Interior) *
                                 </label>
                                 <input type="number" wire:model="editDci" min="0" max="50" class="cbm-input-control" style="width: 100%; font-weight: 700;" required>
-                                @error('editDci') <span style="color: #252943; font-size: 0.72rem;">{{ $message }}</span> @enderror
+                                @error('editDci') <span style="color: #FF6B6B; font-size: 0.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display: block; font-size: 0.78rem; font-weight: 700; color: var(--cbm-lavender-text, #DAD9FB); margin-bottom: 0.25rem;">
                                     Target DCE (Exterior) *
                                 </label>
                                 <input type="number" wire:model="editDce" min="0" max="50" class="cbm-input-control" style="width: 100%; font-weight: 700;" required>
-                                @error('editDce') <span style="color: #252943; font-size: 0.72rem;">{{ $message }}</span> @enderror
+                                @error('editDce') <span style="color: #FF6B6B; font-size: 0.72rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
 
@@ -339,7 +339,7 @@
                                 Target GC (General Cleaning) *
                             </label>
                             <input type="number" wire:model="editGc" min="0" max="100" class="cbm-input-control" style="width: 100%; font-weight: 700;" required>
-                            @error('editGc') <span style="color: #252943; font-size: 0.72rem;">{{ $message }}</span> @enderror
+                            @error('editGc') <span style="color: #FF6B6B; font-size: 0.72rem;">{{ $message }}</span> @enderror
                         </div>
 
                         <div>

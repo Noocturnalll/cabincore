@@ -55,7 +55,7 @@
                     <div style="font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: rgba(255, 255, 255, 0.88);">
                         Total Units
                     </div>
-                    <span style="width:1.65rem; height:1.65rem; border-radius:999px; background:#E3FF3B; color:#17161B; display:inline-flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:800;">&nearr;</span>
+                    <span style="width:1.65rem; height:1.65rem; border-radius:999px; background:#D2FC59; color:#17161B; display:inline-flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:800;">&nearr;</span>
                 </div>
                 <div style="font-size: 1.65rem; font-weight: 800; color: #FFFFFF; margin-top: 0.25rem; font-variant-numeric: tabular-nums; position:relative; z-index:1;">
                     {{ number_format($stats['total_units']) }} <span style="font-size: 0.8rem; font-weight: 600; color: rgba(255, 255, 255, 0.82);">Units</span>
@@ -202,7 +202,7 @@
                                 </td>
                                 <td>
                                     @if($t->serial_number)
-                                        <code style="color: var(--cbm-blue, #33A4FA); font-weight: 700; font-size: 0.76rem;">{{ $t->serial_number }}</code>
+                                        <code style="color: var(--cbm-blue, #5B7FFF); font-weight: 700; font-size: 0.76rem;">{{ $t->serial_number }}</code>
                                     @else
                                         <span style="color: var(--cbm-text-muted); font-size: 0.75rem;">-</span>
                                     @endif
@@ -224,7 +224,7 @@
                                             $diff = \Carbon\Carbon::now()->diffInDays($exp, false);
                                         @endphp
                                         @if($diff < 0)
-                                            <span style="color: #252943; font-weight: 700;">Expired ({{ $exp->format('d M Y') }})</span>
+                                            <span style="color: #ef4444; font-weight: 700;">Expired ({{ $exp->format('d M Y') }})</span>
                                         @elseif($diff <= 60)
                                             <span style="color: #fbbf24; font-weight: 700;">Exp: {{ $exp->format('d M Y') }}</span>
                                         @else
@@ -235,7 +235,7 @@
                                             $life = \Carbon\Carbon::parse($t->useful_life_end);
                                             $diffLife = \Carbon\Carbon::now()->diffInDays($life, false);
                                         @endphp
-                                        <span style="{{ $diffLife < 0 ? 'color:#252943;font-weight:700;' : 'color:var(--cbm-text-muted);' }}">
+                                        <span style="{{ $diffLife < 0 ? 'color:#ef4444;font-weight:700;' : 'color:var(--cbm-text-muted);' }}">
                                             Masa Pakai: {{ $life->format('d M Y') }}
                                         </span>
                                     @else
@@ -243,7 +243,7 @@
                                     @endif
                                 </td>
                                 <td style="text-align: right; font-weight: 800;">
-                                    <span style="font-size: 0.95rem; {{ $t->isLowStock() ? 'color:#252943;' : 'color:var(--cbm-text);' }}">
+                                    <span style="font-size: 0.95rem; {{ $t->isLowStock() ? 'color:#ef4444;' : 'color:var(--cbm-text);' }}">
                                         {{ $t->stok }}
                                     </span>
                                     <span style="font-size: 0.74rem; color: var(--cbm-text-muted); font-weight: 500;">
@@ -264,12 +264,12 @@
                                 <td style="text-align: right; white-space: nowrap;">
                                     <div style="display: flex; justify-content: flex-end; gap: 0.35rem; align-items: center;">
                                         @if($t->isLowStock())
-                                            <button type="button" wire:click="openCreateRequestModal({{ $t->id }})" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #33A4FA); color: #fff; border: none; font-weight: 700;" title="Ajukan request penambahan barang">
+                                            <button type="button" wire:click="openCreateRequestModal({{ $t->id }})" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #5B7FFF); color: #fff; border: none; font-weight: 700;" title="Ajukan request penambahan barang">
                                                 + Minta
                                             </button>
                                         @endif
                                         <button type="button" wire:click="openEditItemModal({{ $t->id }})" class="wf-btn wf-btn-xs">Edit</button>
-                                        <button type="button" wire:click="deleteItem({{ $t->id }})" wire:confirm="Hapus item ini dari inventori?" class="wf-btn wf-btn-xs" style="color: #252943;">✕</button>
+                                        <button type="button" wire:click="deleteItem({{ $t->id }})" wire:confirm="Hapus item ini dari inventori?" class="wf-btn wf-btn-xs" style="color: #ef4444;">✕</button>
                                     </div>
                                 </td>
                             </tr>
@@ -305,38 +305,38 @@
                 <div style="font-size: 1.5rem; font-weight: 800; color: #fbbf24; margin-top: 0.2rem;">{{ number_format($reqStats['submitted']) }}</div>
             </div>
             <div class="cbm-card" style="padding: 0.9rem; border-radius: 0.75rem; border: 1px solid rgba(51, 164, 250, 0.3); background: rgba(51, 164, 250, 0.05);">
-                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--cbm-blue, #33A4FA);">Menunggu Pusat</div>
-                <div style="font-size: 1.5rem; font-weight: 800; color: var(--cbm-blue, #33A4FA); margin-top: 0.2rem;">{{ number_format($reqStats['korhub_approved']) }}</div>
+                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: var(--cbm-blue, #5B7FFF);">Menunggu Pusat</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: var(--cbm-blue, #5B7FFF); margin-top: 0.2rem;">{{ number_format($reqStats['korhub_approved']) }}</div>
             </div>
             <div class="cbm-card" style="padding: 0.9rem; border-radius: 0.75rem; border: 1px solid rgba(58, 78, 251, 0.3); background: rgba(58, 78, 251, 0.08);">
-                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #33A4FA;">Dalam Pengiriman</div>
-                <div style="font-size: 1.5rem; font-weight: 800; color: #33A4FA; margin-top: 0.2rem;">{{ number_format($reqStats['shipped']) }}</div>
+                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #5B7FFF;">Dalam Pengiriman</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #5B7FFF; margin-top: 0.2rem;">{{ number_format($reqStats['shipped']) }}</div>
             </div>
             <div class="cbm-card" style="padding: 0.9rem; border-radius: 0.75rem; border: 1px solid rgba(16, 185, 129, 0.3); background: rgba(16, 185, 129, 0.05);">
-                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #3A4EFB;">Selesai Diterima</div>
-                <div style="font-size: 1.5rem; font-weight: 800; color: #3A4EFB; margin-top: 0.2rem;">{{ number_format($reqStats['received']) }}</div>
+                <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #10b981;">Selesai Diterima</div>
+                <div style="font-size: 1.5rem; font-weight: 800; color: #10b981; margin-top: 0.2rem;">{{ number_format($reqStats['received']) }}</div>
             </div>
         </div>
 
         {{-- B1: Smart Quick Action Filter Pills --}}
         <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center; margin-bottom: 0.85rem;">
-            <button type="button" wire:click="setQuickFilter('')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === '' ? 'background: var(--cbm-card-bg-elevated, #2C2B33); border-color: var(--cbm-blue, #33A4FA); color: var(--cbm-text); font-weight:700;' : '' }}">
+            <button type="button" wire:click="setQuickFilter('')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === '' ? 'background: var(--cbm-card-bg-elevated, #2C2B33); border-color: var(--cbm-blue, #5B7FFF); color: var(--cbm-text); font-weight:700;' : '' }}">
                 Semua ({{ $reqStats['total'] }})
             </button>
 
-            <button type="button" wire:click="setQuickFilter('my_action')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'my_action' ? 'background: #E3FF3B; color: #17161B; font-weight: 800; border-color: var(--cbm-blue, #33A4FA);' : 'border-color: var(--cbm-blue, #33A4FA); color: var(--cbm-blue, #33A4FA);' }}">
+            <button type="button" wire:click="setQuickFilter('my_action')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'my_action' ? 'background: #D2FC59; color: #17161B; font-weight: 800; border-color: var(--cbm-blue, #5B7FFF);' : 'border-color: var(--cbm-blue, #5B7FFF); color: var(--cbm-blue, #5B7FFF);' }}">
                 Menunggu Tindakan Saya ({{ $myActionCount }})
             </button>
 
-            <button type="button" wire:click="setQuickFilter('ready_dispatch')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'ready_dispatch' ? 'background: var(--cbm-blue-strong, #33A4FA); color:#fff; font-weight:700;' : '' }}">
+            <button type="button" wire:click="setQuickFilter('ready_dispatch')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'ready_dispatch' ? 'background: var(--cbm-blue-strong, #5B7FFF); color:#fff; font-weight:700;' : '' }}">
                 Siap Kirim Pusat ({{ $readyDispatchCount }})
             </button>
 
-            <button type="button" wire:click="setQuickFilter('in_transit')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'in_transit' ? 'background: #33A4FA; color:#fff; font-weight:700;' : '' }}">
+            <button type="button" wire:click="setQuickFilter('in_transit')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'in_transit' ? 'background: #5B7FFF; color:#fff; font-weight:700;' : '' }}">
                 Dalam Pengiriman ({{ $inTransitCount }})
             </button>
 
-            <button type="button" wire:click="setQuickFilter('completed')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'completed' ? 'background: #3A4EFB; color:#fff; font-weight:700;' : '' }}">
+            <button type="button" wire:click="setQuickFilter('completed')" class="wf-btn wf-btn-xs" style="{{ $quickFilter === 'completed' ? 'background: #10b981; color:#fff; font-weight:700;' : '' }}">
                 &check; Selesai / DONE ({{ $completedCount }})
             </button>
         </div>
@@ -401,7 +401,7 @@
                             <tr wire:key="req-{{ $r->id }}">
                                 <td>{{ $requests->firstItem() + $idx }}</td>
                                 <td>
-                                    <strong style="color: var(--cbm-blue, #33A4FA); cursor: pointer;" wire:click="openDetailModal({{ $r->id }})">
+                                    <strong style="color: var(--cbm-blue, #5B7FFF); cursor: pointer;" wire:click="openDetailModal({{ $r->id }})">
                                         {{ $r->request_no }}
                                     </strong>
                                     <div style="font-size: 0.72rem; color: var(--cbm-text-muted);">
@@ -440,13 +440,13 @@
                                         {{ $r->statusLabel() }}
                                     </span>
                                     @if($r->is_direct_approval)
-                                        <div style="font-size: 0.68rem; color: var(--cbm-blue, #33A4FA); font-weight: 700; margin-top: 0.15rem;">Direct Pusat</div>
+                                        <div style="font-size: 0.68rem; color: var(--cbm-blue, #5B7FFF); font-weight: 700; margin-top: 0.15rem;">Direct Pusat</div>
                                     @endif
                                 </td>
                                 <td>
                                     @if($r->latestShipment)
                                         <div style="font-size: 0.76rem;">
-                                            <div><strong>TO:</strong> <code style="color: var(--cbm-blue, #33A4FA);">{{ $r->latestShipment->to_number }}</code></div>
+                                            <div><strong>TO:</strong> <code style="color: var(--cbm-blue, #5B7FFF);">{{ $r->latestShipment->to_number }}</code></div>
                                             <div>Flight: <strong>{{ $r->latestShipment->flight_number }}</strong> (Reg: {{ $r->latestShipment->reg }})</div>
                                         </div>
                                     @else
@@ -461,10 +461,10 @@
 
                                         {{-- Korhub Approval --}}
                                         @if($r->status === 'submitted')
-                                            <button type="button" wire:click="approveKorhub({{ $r->id }})" class="wf-btn wf-btn-xs" style="background: rgba(51, 164, 250, 0.15); color: var(--cbm-blue, #33A4FA); border: 1px solid rgba(51, 164, 250, 0.3); font-weight: 700;" title="Setujui sebagai Korhub">
+                                            <button type="button" wire:click="approveKorhub({{ $r->id }})" class="wf-btn wf-btn-xs" style="background: rgba(51, 164, 250, 0.15); color: var(--cbm-blue, #5B7FFF); border: 1px solid rgba(51, 164, 250, 0.3); font-weight: 700;" title="Setujui sebagai Korhub">
                                                 Approve Korhub
                                             </button>
-                                            <button type="button" wire:click="openShipmentModal({{ $r->id }}, true)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #33A4FA); color: #fff; border: none; font-weight: 700;" title="Pusat langsung approve &amp; kirim">
+                                            <button type="button" wire:click="openShipmentModal({{ $r->id }}, true)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #5B7FFF); color: #fff; border: none; font-weight: 700;" title="Pusat langsung approve &amp; kirim">
                                                 Direct Kirim
                                             </button>
                                             <button type="button" wire:click="openRejectionModal({{ $r->id }})" class="wf-btn wf-btn-xs wf-btn-danger" title="Tolak request">
@@ -474,7 +474,7 @@
 
                                         {{-- Pusat Dispatch --}}
                                         @if(in_array($r->status, ['korhub_approved', 'pusat_approved'], true))
-                                            <button type="button" wire:click="openShipmentModal({{ $r->id }}, false)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #33A4FA); color: #fff; border: none; font-weight: 700;" title="Input Nomor TO &amp; Kirim via Pesawat">
+                                            <button type="button" wire:click="openShipmentModal({{ $r->id }}, false)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #5B7FFF); color: #fff; border: none; font-weight: 700;" title="Input Nomor TO &amp; Kirim via Pesawat">
                                                 Kirim via Pesawat
                                             </button>
                                             <button type="button" wire:click="openRejectionModal({{ $r->id }})" class="wf-btn wf-btn-xs wf-btn-danger" title="Tolak request">
@@ -484,7 +484,7 @@
 
                                         {{-- Station Receipt Confirmation --}}
                                         @if($r->status === 'shipped')
-                                            <button type="button" wire:click="openReceiptModal({{ $r->id }})" class="wf-btn wf-btn-xs" style="background: #3A4EFB; color: #fff; border: none; font-weight: 700;" title="Konfirmasi barang telah diterima station">
+                                            <button type="button" wire:click="openReceiptModal({{ $r->id }})" class="wf-btn wf-btn-xs" style="background: #10b981; color: #fff; border: none; font-weight: 700;" title="Konfirmasi barang telah diterima station">
                                                 &check; Konfirmasi Terima
                                             </button>
                                         @endif
@@ -522,11 +522,11 @@
 
             {{-- Level 1: Pembina Cabin Maintenance --}}
             <div style="display: flex; flex-direction: column; align-items: center;">
-                <div style="border: 1.5px solid var(--cbm-blue, #33A4FA); background: var(--cbm-card-bg-elevated, #2C2B33); border-radius: 0.75rem; padding: 0.65rem 1.75rem; text-align: center; min-width: 220px;">
+                <div style="border: 1.5px solid var(--cbm-blue, #5B7FFF); background: var(--cbm-card-bg-elevated, #2C2B33); border-radius: 0.75rem; padding: 0.65rem 1.75rem; text-align: center; min-width: 220px;">
                     <div style="font-size: 0.85rem; font-weight: 800; color: var(--cbm-text);">Pembina</div>
                     <div style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted);">Cabin Maintenance</div>
                     @if(!empty($leadershipStructure['pembina']['users']) && $leadershipStructure['pembina']['users']->isNotEmpty())
-                        <div style="font-size: 0.72rem; font-weight: 700; color: var(--cbm-blue, #33A4FA); margin-top: 0.2rem;">
+                        <div style="font-size: 0.72rem; font-weight: 700; color: var(--cbm-blue, #5B7FFF); margin-top: 0.2rem;">
                             {{ $leadershipStructure['pembina']['users']->pluck('name')->join(', ') }}
                         </div>
                     @endif
@@ -558,7 +558,7 @@
                         <div>
                             {{-- Korhub Header Box --}}
                             <div style="border: 1px solid {{ $h['is_painting_hub'] ? 'var(--cbm-lavender-border, #423F73)' : 'rgba(91, 127, 255, 0.35)' }}; background: {{ $h['is_painting_hub'] ? 'var(--cbm-lavender-surface, #2E2D4D)' : 'var(--cbm-card-bg)' }}; border-radius: 0.65rem; padding: 0.6rem 0.75rem; text-align: center; margin-bottom: 0.75rem;">
-                                <div style="font-size: 0.82rem; font-weight: 800; color: {{ $h['is_painting_hub'] ? 'var(--cbm-lavender-text, #DAD9FB)' : 'var(--cbm-blue, #33A4FA)' }};">
+                                <div style="font-size: 0.82rem; font-weight: 800; color: {{ $h['is_painting_hub'] ? 'var(--cbm-lavender-text, #DAD9FB)' : 'var(--cbm-blue, #5B7FFF)' }};">
                                     {{ $h['hub_name'] }}
                                 </div>
                                 <div style="font-size: 0.74rem; font-weight: 700; color: var(--cbm-text); margin-top: 0.15rem; letter-spacing: 0.02em;">
@@ -589,7 +589,7 @@
                                     </div>
                                 @else
                                     <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.55rem; padding: 0.5rem 0.65rem;">
-                                        <div style="font-size: 0.72rem; font-weight: 800; color: var(--cbm-blue, #33A4FA);">PIC</div>
+                                        <div style="font-size: 0.72rem; font-weight: 800; color: var(--cbm-blue, #5B7FFF);">PIC</div>
                                         <div style="font-size: 0.75rem; font-weight: 700; color: var(--cbm-text);">Cabin Technician</div>
                                         <div style="font-size: 0.68rem; color: var(--cbm-text-muted); margin-top: 0.15rem;">
                                             @forelse($h['pic_cbm'] as $pc)
@@ -601,7 +601,7 @@
                                     </div>
 
                                     <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.55rem; padding: 0.5rem 0.65rem;">
-                                        <div style="font-size: 0.72rem; font-weight: 800; color: var(--cbm-status-success, #33A4FA);">PIC</div>
+                                        <div style="font-size: 0.72rem; font-weight: 800; color: var(--cbm-status-success, #3DDC97);">PIC</div>
                                         <div style="font-size: 0.75rem; font-weight: 700; color: var(--cbm-text);">Aircraft Cleaning</div>
                                         <div style="font-size: 0.68rem; color: var(--cbm-text-muted); margin-top: 0.15rem;">
                                             @forelse($h['pic_aiec'] as $pa)
@@ -673,7 +673,7 @@
                     <div>
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem;">
                             <label class="cbm-form-label" style="margin-bottom: 0;">Daftar Item Diminta</label>
-                            <button type="button" wire:click="addReqItemRow" class="wf-btn wf-btn-xs" style="background: rgba(58, 78, 251, 0.15); color: var(--cbm-blue, #33A4FA); border: 1px solid rgba(58, 78, 251, 0.3); font-weight: 700;">
+                            <button type="button" wire:click="addReqItemRow" class="wf-btn wf-btn-xs" style="background: rgba(58, 78, 251, 0.15); color: var(--cbm-blue, #5B7FFF); border: 1px solid rgba(58, 78, 251, 0.3); font-weight: 700;">
                                 + Tambah Baris
                             </button>
                         </div>
@@ -723,7 +723,7 @@
                                                 <input type="text" wire:model="reqItems.{{ $i }}.unit" class="cbm-input-control" placeholder="EA" style="width: 60px; font-size: 0.8rem;">
                                             </td>
                                             <td style="text-align: center;">
-                                                <button type="button" wire:click="removeReqItemRow({{ $i }})" style="background: transparent; border: none; color: #252943; font-size: 1.1rem; cursor: pointer;">&times;</button>
+                                                <button type="button" wire:click="removeReqItemRow({{ $i }})" style="background: transparent; border: none; color: #ef4444; font-size: 1.1rem; cursor: pointer;">&times;</button>
                                             </td>
                                         </tr>
                                     @endforeach
@@ -762,20 +762,20 @@
                         <div>
                             <label class="cbm-form-label">Nomor TO — Emro by Trax *</label>
                             <input type="text" wire:model="shipToNumber" class="cbm-input-control" placeholder="Contoh: TO-TRAX-2026-8891" style="width: 100%;">
-                            @error('shipToNumber') <span style="color: #252943; font-size: 0.74rem;">{{ $message }}</span> @enderror
+                            @error('shipToNumber') <span style="color: #ef4444; font-size: 0.74rem;">{{ $message }}</span> @enderror
                         </div>
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
                             <div>
                                 <label class="cbm-form-label">Flight Number *</label>
                                 <input type="text" wire:model="shipFlightNumber" class="cbm-input-control" placeholder="Contoh: ID6178 / JT887 / IU738" style="width: 100%;">
-                                @error('shipFlightNumber') <span style="color: #252943; font-size: 0.74rem;">{{ $message }}</span> @enderror
+                                @error('shipFlightNumber') <span style="color: #ef4444; font-size: 0.74rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
                                 <label class="cbm-form-label">Registrasi Pesawat — Reg *</label>
                                 <input type="text" wire:model="shipReg" class="cbm-input-control" placeholder="Contoh: PK-LGP" style="width: 100%;">
-                                @error('shipReg') <span style="color: #252943; font-size: 0.74rem;">{{ $message }}</span> @enderror
+                                @error('shipReg') <span style="color: #ef4444; font-size: 0.74rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
 
@@ -859,7 +859,7 @@
 
                 <div class="cbm-modal-footer">
                     <button type="button" wire:click="closeReceiptModal" class="wf-btn">Batal</button>
-                    <button type="button" wire:click="confirmReceipt" class="wf-btn" style="background: #3A4EFB; color: #fff; border: none; font-weight: 700;">
+                    <button type="button" wire:click="confirmReceipt" class="wf-btn" style="background: #10b981; color: #fff; border: none; font-weight: 700;">
                         Simpan &amp; Perbarui Stok
                     </button>
                 </div>
@@ -875,7 +875,7 @@
             <div class="cbm-modal-panel" style="max-width: 30rem;" @click.stop role="dialog" aria-modal="true">
                 <div class="cbm-modal-header">
                     <div>
-                        <h3 class="cbm-modal-title" style="color: #252943;">Tolak Pengajuan Request</h3>
+                        <h3 class="cbm-modal-title" style="color: #ef4444;">Tolak Pengajuan Request</h3>
                         <p class="cbm-modal-subtitle">Berikan alasan penolakan untuk PIC station</p>
                     </div>
                     <button type="button" class="cbm-modal-close" wire:click="closeRejectionModal" aria-label="Tutup">&times;</button>
@@ -885,7 +885,7 @@
                     <div>
                         <label class="cbm-form-label">Alasan Penolakan *</label>
                         <textarea wire:model="rejectionNote" class="cbm-input-control" rows="3" placeholder="Alasan penolakan pengajuan..." style="width: 100%;"></textarea>
-                        @error('rejectionNote') <span style="color: #252943; font-size: 0.74rem;">{{ $message }}</span> @enderror
+                        @error('rejectionNote') <span style="color: #ef4444; font-size: 0.74rem;">{{ $message }}</span> @enderror
                     </div>
                 </div>
 
@@ -908,7 +908,7 @@
                         <div style="display: flex; align-items: center; gap: 0.5rem;">
                             <h3 class="cbm-modal-title" style="font-size: 1.15rem;">{{ $detailRequest->request_no }}</h3>
                             @if(in_array($detailRequest->status, ['received', 'partially_received'], true))
-                                <span class="wf-badge" style="background: rgba(16, 185, 129, 0.2); color: #3A4EFB; border: 1px solid rgba(16, 185, 129, 0.4); font-weight: 800; font-size: 0.72rem; letter-spacing: 0.04em;">
+                                <span class="wf-badge" style="background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.4); font-weight: 800; font-size: 0.72rem; letter-spacing: 0.04em;">
                                     &check; DONE / SELESAI
                                 </span>
                             @else
@@ -934,7 +934,7 @@
                         <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; position: relative;">
                             {{-- Step 1: Pengajuan --}}
                             <div style="background: rgba(58, 78, 251, 0.08); border: 1px solid rgba(58, 78, 251, 0.25); border-radius: 0.5rem; padding: 0.6rem;">
-                                <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; color: #33A4FA;">
+                                <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; color: #5B7FFF;">
                                     <span>&check;</span> 1. Pengajuan
                                 </div>
                                 <div style="font-size: 0.76rem; font-weight: 600; color: var(--cbm-text); margin-top: 0.2rem;">
@@ -994,11 +994,11 @@
                                 $isDone = in_array($detailRequest->status, ['received', 'partially_received'], true);
                             @endphp
                             <div style="background: {{ $isDone ? 'rgba(16, 185, 129, 0.10)' : 'var(--cbm-bg-subtle)' }}; border: 1px solid {{ $isDone ? 'rgba(16, 185, 129, 0.32)' : 'var(--cbm-card-border)' }}; border-radius: 0.65rem; padding: 0.65rem;">
-                                <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; color: {{ $isDone ? '#3A4EFB' : 'var(--cbm-text-muted)' }};">
+                                <div style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.75rem; font-weight: 700; color: {{ $isDone ? '#10b981' : 'var(--cbm-text-muted)' }};">
                                     <span>04</span> &bull; Diterima
                                 </div>
                                 @if($isDone && $detailRequest->latestShipment?->receiver)
-                                    <div style="font-size: 0.74rem; font-weight: 600; color: #3A4EFB; margin-top: 0.2rem;">
+                                    <div style="font-size: 0.74rem; font-weight: 600; color: #10b981; margin-top: 0.2rem;">
                                         {{ $detailRequest->latestShipment->receiver->name }}
                                     </div>
                                     <div style="font-size: 0.68rem; color: var(--cbm-text-muted);">
@@ -1015,8 +1015,8 @@
 
                     {{-- Rejection Alert if rejected --}}
                     @if($detailRequest->rejection_note)
-                        <div style="margin-bottom: 0.85rem; background: rgba(239, 68, 68, 0.1); border-left: 3px solid #252943; padding: 0.65rem 0.85rem; border-radius: 0.35rem; font-size: 0.78rem;">
-                            <strong style="color: #252943;">Alasan Penolakan:</strong>
+                        <div style="margin-bottom: 0.85rem; background: rgba(239, 68, 68, 0.1); border-left: 3px solid #ef4444; padding: 0.65rem 0.85rem; border-radius: 0.35rem; font-size: 0.78rem;">
+                            <strong style="color: #ef4444;">Alasan Penolakan:</strong>
                             <div style="color: var(--cbm-text); margin-top: 0.15rem;">{{ $detailRequest->rejection_note }}</div>
                             <div style="font-size: 0.7rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
                                 Ditolak oleh {{ $detailRequest->rejecter?->name ?: 'Pusat/Korhub' }} pada {{ $detailRequest->rejected_at?->format('d M Y H:i') }}
@@ -1028,7 +1028,7 @@
                     <div style="background: var(--cbm-card-bg, #222127); border: 1px solid var(--cbm-card-border); border-radius: 0.75rem; padding: 0.85rem; margin-bottom: 1rem;">
                         <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--cbm-card-border); padding-bottom: 0.6rem; margin-bottom: 0.75rem;">
                             <div>
-                                <span style="font-size: 0.7rem; font-weight: 700; color: var(--cbm-blue, #33A4FA); text-transform: uppercase;">
+                                <span style="font-size: 0.7rem; font-weight: 700; color: var(--cbm-blue, #5B7FFF); text-transform: uppercase;">
                                     SURAT JALAN / TRANSFER ORDER (EMRO BY TRAX)
                                 </span>
                                 <div style="font-size: 0.95rem; font-weight: 800; color: var(--cbm-text);">
@@ -1064,8 +1064,8 @@
                                             <td><span class="wf-badge wf-badge-neutral" style="font-size: 0.68rem;">{{ strtoupper($itm->item_kind) }}</span></td>
                                             <td>{{ $itm->type === 'consumable' ? 'Consumable' : 'Non-Consumable' }}</td>
                                             <td style="text-align: right;">{{ $itm->qty_requested }}</td>
-                                            <td style="text-align: right; color: var(--cbm-blue, #33A4FA); font-weight: 700;">{{ $itm->qty_approved ?: $itm->qty_requested }}</td>
-                                            <td style="text-align: right; font-weight: 800; {{ $itm->qty_received > 0 ? 'color:#3A4EFB;' : 'color:var(--cbm-text-muted);' }}">
+                                            <td style="text-align: right; color: var(--cbm-blue, #5B7FFF); font-weight: 700;">{{ $itm->qty_approved ?: $itm->qty_requested }}</td>
+                                            <td style="text-align: right; font-weight: 800; {{ $itm->qty_received > 0 ? 'color:#10b981;' : 'color:var(--cbm-text-muted);' }}">
                                                 {{ $itm->qty_received }}
                                             </td>
                                             <td style="color: var(--cbm-text-muted); font-size: 0.75rem;">{{ $itm->unit ?: 'EA' }}</td>
@@ -1103,7 +1103,7 @@
 
                             <div style="background: var(--cbm-input-bg, #17161B); border: 1px solid var(--cbm-card-border); border-radius: 0.35rem; padding: 0.5rem;">
                                 <div style="color: var(--cbm-text-muted); font-weight: 700; margin-bottom: 0.2rem;">4. PENERIMA STATION:</div>
-                                <div style="color: {{ $isDone ? '#3A4EFB' : 'var(--cbm-text-muted)' }}; font-weight: 700;">
+                                <div style="color: {{ $isDone ? '#10b981' : 'var(--cbm-text-muted)' }}; font-weight: 700;">
                                     {{ $detailRequest->latestShipment?->receiver?->name ?: 'Belum Dikonfirmasi' }}
                                 </div>
                                 <div style="color: var(--cbm-text-muted); font-size: 0.68rem;">
@@ -1143,12 +1143,12 @@
                     <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                         @if($detailRequest->status === 'submitted')
                             @if($userCanApproveDetail)
-                                <button type="button" wire:click="approveKorhub({{ $detailRequest->id }})" class="wf-btn wf-btn-xs" style="background: rgba(51, 164, 250, 0.15); color: var(--cbm-blue, #33A4FA); border: 1px solid rgba(51, 164, 250, 0.3); font-weight: 700;">
+                                <button type="button" wire:click="approveKorhub({{ $detailRequest->id }})" class="wf-btn wf-btn-xs" style="background: rgba(51, 164, 250, 0.15); color: var(--cbm-blue, #5B7FFF); border: 1px solid rgba(51, 164, 250, 0.3); font-weight: 700;">
                                     Approve Korhub
                                 </button>
                             @endif
                             @if($userCanDispatchDetail)
-                                <button type="button" wire:click="openShipmentModal({{ $detailRequest->id }}, true)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #33A4FA); color: #fff; border: none; font-weight: 700;">
+                                <button type="button" wire:click="openShipmentModal({{ $detailRequest->id }}, true)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #5B7FFF); color: #fff; border: none; font-weight: 700;">
                                     Direct Kirim (Pusat)
                                 </button>
                             @endif
@@ -1160,7 +1160,7 @@
                         @endif
 
                         @if(in_array($detailRequest->status, ['korhub_approved', 'pusat_approved'], true) && $userCanDispatchDetail)
-                            <button type="button" wire:click="openShipmentModal({{ $detailRequest->id }}, false)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #33A4FA); color: #fff; border: none; font-weight: 700;">
+                            <button type="button" wire:click="openShipmentModal({{ $detailRequest->id }}, false)" class="wf-btn wf-btn-xs" style="background: var(--cbm-blue-strong, #5B7FFF); color: #fff; border: none; font-weight: 700;">
                                 Jadwalkan Kirim Pesawat
                             </button>
                             <button type="button" wire:click="openRejectionModal({{ $detailRequest->id }})" class="wf-btn wf-btn-xs wf-btn-danger">
@@ -1169,7 +1169,7 @@
                         @endif
 
                         @if($detailRequest->status === 'shipped' && $userCanReceiveDetail)
-                            <button type="button" wire:click="openReceiptModal({{ $detailRequest->id }})" class="wf-btn wf-btn-xs" style="background: #3A4EFB; color: #fff; border: none; font-weight: 800;">
+                            <button type="button" wire:click="openReceiptModal({{ $detailRequest->id }})" class="wf-btn wf-btn-xs" style="background: #10b981; color: #fff; border: none; font-weight: 800;">
                                 &check; Konfirmasi Penerimaan Barang
                             </button>
                         @endif
@@ -1200,7 +1200,7 @@
                         <div>
                             <label class="cbm-form-label">Nama Alat / Material &amp; Spesifikasi *</label>
                             <input type="text" wire:model="nama" class="cbm-input-control" placeholder="Contoh: Snap-on Torque Wrench 3/8..." style="width: 100%;">
-                            @error('nama') <span style="color: #252943; font-size: 0.74rem;">{{ $message }}</span> @enderror
+                            @error('nama') <span style="color: #ef4444; font-size: 0.74rem;">{{ $message }}</span> @enderror
                         </div>
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
@@ -1225,7 +1225,7 @@
                             <div>
                                 <label class="cbm-form-label">Nomor Seri — Serial Number</label>
                                 <input type="text" wire:model="serial_number" class="cbm-input-control" placeholder="Contoh: TW-CGK-001" style="width: 100%;">
-                                @error('serial_number') <span style="color: #252943; font-size: 0.74rem;">{{ $message }}</span> @enderror
+                                @error('serial_number') <span style="color: #ef4444; font-size: 0.74rem;">{{ $message }}</span> @enderror
                             </div>
                         @endif
 

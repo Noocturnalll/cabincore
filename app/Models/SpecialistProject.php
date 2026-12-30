@@ -308,7 +308,7 @@ class SpecialistProject extends Model
             ],
             default => [
                 'label' => 'Normal',
-                'style' => 'background: rgba(58, 78, 251, 0.12); color: var(--cbm-blue, #33A4FA); border: 1px solid rgba(58, 78, 251, 0.25);',
+                'style' => 'background: rgba(59, 130, 246, 0.12); color: var(--cbm-blue, #3b82f6); border: 1px solid rgba(59, 130, 246, 0.25);',
             ],
         };
     }

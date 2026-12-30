@@ -71,7 +71,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editCompliance({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="toggleCompliance({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deleteCompliance({{ $row->id }})" wire:confirm="Hapus station {{ $row->station_code }} dari jadwal compliance?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteCompliance({{ $row->id }})" wire:confirm="Hapus station {{ $row->station_code }} dari jadwal compliance?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -121,7 +121,7 @@
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editKpi({{ $row->id }})" class="mod-action-btn">Edit</button>
                                             <button type="button" wire:click="toggleKpi({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                            <button type="button" wire:click="deleteKpi({{ $row->id }})" wire:confirm="Hapus indikator KPI ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteKpi({{ $row->id }})" wire:confirm="Hapus indikator KPI ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif

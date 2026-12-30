@@ -179,42 +179,75 @@ class Dashboard extends Component
         $topMonthFrom = $topMonthCarbon->copy()->startOfMonth()->toDateString();
         $topMonthTo = $topMonthCarbon->copy()->endOfMonth()->toDateString();
 
-        $daily = $manpowerService->dailySummary($date, $staScope, $teamLimit);
+        $isOverview = $this->tab === 'overview';
+        $daily = $isOverview
+            ? $manpowerService->dailySummary($date, $staScope, $teamLimit)
+            : ['kpis' => ['employees' => 0, 'working' => 0, 'pagi' => 0, 'siang' => 0, 'malam' => 0, 'training' => 0, 'spd' => 0, 'assessment' => 0, 'linked_dr' => 0]];
         $crossSummary = $requestService->crossModuleSummary($date, $staScope);
         $alerts = $manpowerService->unrecordedRosterAlerts($rangeFrom, $rangeTo, $staScope, $teamLimit, capAtToday: false);
         $leaveSummary = $manpowerService->leaveAndSickSummary($rangeFrom, $rangeTo, $staScope, $teamLimit);
-        $periodRollup = $manpowerService->attendanceAndRosterPeriodRollup($rangeFrom, $rangeTo, $staScope, $teamLimit);
-        $monthlyRollup = $manpowerService->attendanceAndRosterPeriodRollup($topMonthFrom, $topMonthTo, $staScope, $teamLimit);
 
-        $topCategory = $this->topCategory === 'cuti' ? 'cuti' : 'sakit';
-        $topList = $topCategory === 'cuti'
-            ? ($monthlyRollup['top_leave'] ?? [])
-            : ($monthlyRollup['top_sick'] ?? []);
-        $topNiks = array_column($topList, 'nik');
-        $annualLeaveMap = $annualLeaveService->calculateBulkForNiks(
-            $topNiks,
-            (int) $topMonthCarbon->year,
-            $topMonthCarbon->copy()->endOfMonth(),
-        );
+        if ($isOverview) {
+            $periodRollup = $manpowerService->attendanceAndRosterPeriodRollup($rangeFrom, $rangeTo, $staScope, $teamLimit);
+            $monthlyRollup = ($rangeFrom === $topMonthFrom && $rangeTo === $topMonthTo)
+                ? $periodRollup
+                : $manpowerService->attendanceAndRosterPeriodRollup($topMonthFrom, $topMonthTo, $staScope, $teamLimit);
 
-        $pendingQueue = RosterScheduleRequest::query()
-            ->with(['requester:id,name', 'employee.division:id,name'])
-            ->where('status', RosterScheduleRequest::STATUS_PENDING)
-            ->when(is_string($staScope) && $staScope !== '', fn ($q) => $q->whereRaw('UPPER(station) = ?', [$staScope]))
-            ->when(is_array($staScope), function ($q) use ($staScope): void {
-                if ($staScope === []) {
-                    $q->whereRaw('1 = 0');
+            $topCategory = $this->topCategory === 'cuti' ? 'cuti' : 'sakit';
+            $topList = $topCategory === 'cuti'
+                ? ($monthlyRollup['top_leave'] ?? [])
+                : ($monthlyRollup['top_sick'] ?? []);
+            $topNiks = array_column($topList, 'nik');
+            $annualLeaveMap = $annualLeaveService->calculateBulkForNiks(
+                $topNiks,
+                (int) $topMonthCarbon->year,
+                $topMonthCarbon->copy()->endOfMonth(),
+            );
 
-                    return;
-                }
-                $q->whereIn(DB::raw('UPPER(station)'), $staScope);
-            })
-            ->when($teamLimit, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamLimit]))
-            ->orderBy('start_date')
-            ->limit(15)
-            ->get();
+            $pendingQueue = RosterScheduleRequest::query()
+                ->with(['requester:id,name', 'employee.division:id,name'])
+                ->where('status', RosterScheduleRequest::STATUS_PENDING)
+                ->when(is_string($staScope) && $staScope !== '', fn ($q) => $q->whereRaw('UPPER(station) = ?', [$staScope]))
+                ->when(is_array($staScope), function ($q) use ($staScope): void {
+                    if ($staScope === []) {
+                        $q->whereRaw('1 = 0');
 
-        $pendingDivMap = $this->resolveRequestDivisionMap($pendingQueue);
+                        return;
+                    }
+                    $q->whereIn(DB::raw('UPPER(station)'), $staScope);
+                })
+                ->when($teamLimit, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamLimit]))
+                ->orderBy('start_date')
+                ->limit(15)
+                ->get();
+
+            $pendingDivMap = $this->resolveRequestDivisionMap($pendingQueue);
+            $calMonth = preg_match('/^\d{4}-\d{2}$/', trim($this->calendarMonth))
+                ? trim($this->calendarMonth)
+                : Carbon::parse($date)->format('Y-m');
+            $activeCalendar = $manpowerService->monthlyActiveAbsenceCalendar($calMonth, $staScope, $teamLimit);
+            $expiryQuickSummary = $this->fiveDomainExpirySummary($staScope);
+            $headcountStats = $this->personnelHeadcountSummary($staScope);
+        } else {
+            $periodRollup = [];
+            $monthlyRollup = [];
+            $topCategory = $this->topCategory === 'cuti' ? 'cuti' : 'sakit';
+            $topList = [];
+            $annualLeaveMap = [];
+            $pendingQueue = collect();
+            $pendingDivMap = [];
+            $calMonth = preg_match('/^\d{4}-\d{2}$/', trim($this->calendarMonth))
+                ? trim($this->calendarMonth)
+                : Carbon::parse($date)->format('Y-m');
+            $activeCalendar = [
+                'month_label' => '',
+                'leading_blanks' => 0,
+                'summary' => ['active_days' => 0, 'full_attendance_days' => 0, 'days_with_absences' => 0, 'total_absences' => 0],
+                'days' => [],
+            ];
+            $expiryQuickSummary = ['total' => 0, 'pas' => 0, 'contract' => 0, 'id_card' => 0, 'training' => 0, 'assessment' => 0];
+            $headcountStats = ['total' => 0, 'active' => 0, 'resigned' => 0, 'leave' => 0, 'inactive' => 0, 'pkwtt' => 0, 'pkwt' => 0];
+        }
 
         $requests = $this->tab === 'requests'
             ? $this->queryWorkforceRequests(null, is_string($staScope) ? $staScope : null)->scrollPaginate($this->clampedReqPerPage())
@@ -224,16 +257,17 @@ class Dashboard extends Component
             ? $requestService->employeeDirectory($this->workforceStationLimits())
             : [];
 
-        $categoriesByModule = [
-            RosterScheduleRequest::MODULE_TRAINING => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_TRAINING),
-            RosterScheduleRequest::MODULE_SPD => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_SPD),
-            RosterScheduleRequest::MODULE_ASSESSMENT => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_ASSESSMENT),
-        ];
-
-        $calMonth = preg_match('/^\d{4}-\d{2}$/', trim($this->calendarMonth))
-            ? trim($this->calendarMonth)
-            : Carbon::parse($date)->format('Y-m');
-        $activeCalendar = $manpowerService->monthlyActiveAbsenceCalendar($calMonth, $staScope, $teamLimit);
+        $categoriesByModule = $this->showRequestModal
+            ? [
+                RosterScheduleRequest::MODULE_TRAINING => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_TRAINING),
+                RosterScheduleRequest::MODULE_SPD => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_SPD),
+                RosterScheduleRequest::MODULE_ASSESSMENT => $this->workforceCategoriesFor(RosterScheduleRequest::MODULE_ASSESSMENT),
+            ]
+            : [
+                RosterScheduleRequest::MODULE_TRAINING => [],
+                RosterScheduleRequest::MODULE_SPD => [],
+                RosterScheduleRequest::MODULE_ASSESSMENT => [],
+            ];
 
         return view('livewire.modules.workforce.dashboard', [
             'date' => $date,
@@ -256,7 +290,7 @@ class Dashboard extends Component
             'canRequest' => $this->canRequestWorkforce(),
             'canApprove' => $this->canApproveWorkforce(),
             'canResolve' => $this->canResolveWorkforce(),
-            'expiryQuickSummary' => $this->fiveDomainExpirySummary($staScope),
+            'expiryQuickSummary' => $expiryQuickSummary,
             'periodRollup' => $periodRollup,
             'topMonth' => $selectedMonth,
             'topMonthFrom' => $topMonthFrom,
@@ -265,7 +299,7 @@ class Dashboard extends Component
             'topList' => $topList,
             'annualLeaveMap' => $annualLeaveMap,
             'monthlyRollup' => $monthlyRollup,
-            'headcountStats' => $this->personnelHeadcountSummary($staScope),
+            'headcountStats' => $headcountStats,
             'activeCalendar' => $activeCalendar,
             'calendarMonth' => $calMonth,
         ])->layout('components.layouts.app', ['title' => 'Workforce Dashboard']);

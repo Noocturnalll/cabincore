@@ -159,7 +159,7 @@
             color: #34d399;
             border-color: rgba(16, 185, 129, .28);
         }
-        .cbm-light .fum-cal-chip.is-overdue { color: #252943; }
+        .cbm-light .fum-cal-chip.is-overdue { color: #b91c1c; }
         .cbm-light .fum-cal-chip.is-due-soon { color: #b45309; }
         .cbm-light .fum-cal-chip.is-scheduled { color: #047857; }
         .fum-cal-mobile-count {
@@ -191,7 +191,7 @@
             font-family: inherit;
         }
         .fum-sugg-btn:hover {
-            border-color: #33A4FA;
+            border-color: #f59e0b;
             background: rgba(245, 158, 11, .18);
         }
         .fum-panel-item {
@@ -420,12 +420,12 @@
             <div style="font-size:1.45rem; font-weight:900; color:#a78bfa; margin-top:.1rem;">{{ $summary['unplanned_wo'] }}</div>
         </div>
         <div class="mod-card" style="padding:.8rem 1rem;">
-            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#33A4FA;">Open / Progress</div>
-            <div style="font-size:1.45rem; font-weight:900; color:#33A4FA; margin-top:.1rem;">{{ $summary['open'] }}</div>
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#f59e0b;">Open / Progress</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#f59e0b; margin-top:.1rem;">{{ $summary['open'] }}</div>
         </div>
         <div class="mod-card" style="padding:.8rem 1rem;">
-            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#3A4EFB;">Closed</div>
-            <div style="font-size:1.45rem; font-weight:900; color:#3A4EFB; margin-top:.1rem;">{{ $summary['closed'] }}</div>
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#10b981;">Closed</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#10b981; margin-top:.1rem;">{{ $summary['closed'] }}</div>
         </div>
     </div>
 
@@ -473,8 +473,8 @@
                             <td style="text-align:right; color:#60a5fa; font-weight:700;">{{ number_format($aocRow['dja_wo']) }}</td>
                             <td style="text-align:right; color:#a78bfa; font-weight:700;">{{ number_format($aocRow['unplanned_wo']) }}</td>
                             <td style="text-align:right;">{{ number_format($aocRow['manual']) }}</td>
-                            <td style="text-align:right; color:{{ $aocRow['open'] > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ number_format($aocRow['open']) }}</td>
-                            <td style="text-align:right; color:#3A4EFB; font-weight:700;">{{ number_format($aocRow['closed']) }}</td>
+                            <td style="text-align:right; color:{{ $aocRow['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }}; font-weight:700;">{{ number_format($aocRow['open']) }}</td>
+                            <td style="text-align:right; color:#10b981; font-weight:700;">{{ number_format($aocRow['closed']) }}</td>
                             <td style="text-align:right; font-weight:800;">{{ number_format($aocRow['closed_pct'], 1) }}%</td>
                         </tr>
                     @endforeach
@@ -588,7 +588,7 @@
                             $sourceStyle = match ($r->source) {
                                 'DJA WO' => 'background:rgba(59,130,246,.14);color:#60a5fa;border:1px solid rgba(59,130,246,.3);',
                                 'Unplanned WO' => 'background:rgba(139,92,246,.14);color:#a78bfa;border:1px solid rgba(139,92,246,.3);',
-                                'Daily Report' => 'background:rgba(16,185,129,.14);color:#3A4EFB;border:1px solid rgba(16,185,129,.3);',
+                                'Daily Report' => 'background:rgba(16,185,129,.14);color:#10b981;border:1px solid rgba(16,185,129,.3);',
                                 default => 'background:rgba(148,163,184,.14);color:var(--cbm-text-muted);border:1px solid var(--cbm-card-border);',
                             };
                         @endphp
@@ -715,9 +715,9 @@
                             <td style="font-weight:600;">{{ $mAoc['name'] }}</td>
                             <td style="white-space:nowrap;">{{ $mAoc['interval_months'] }} Mo</td>
                             <td style="text-align:right; font-weight:800;">{{ number_format($mAoc['total']) }}</td>
-                            <td style="text-align:right; color:#3A4EFB; font-weight:700;">{{ number_format($mAoc['compliant']) }}</td>
-                            <td style="text-align:right; color:#33A4FA; font-weight:700;">{{ number_format($mAoc['due_soon']) }}</td>
-                            <td style="text-align:right; color:#252943; font-weight:700;">{{ number_format($mAoc['overdue']) }}</td>
+                            <td style="text-align:right; color:#10b981; font-weight:700;">{{ number_format($mAoc['compliant']) }}</td>
+                            <td style="text-align:right; color:#f59e0b; font-weight:700;">{{ number_format($mAoc['due_soon']) }}</td>
+                            <td style="text-align:right; color:#ef4444; font-weight:700;">{{ number_format($mAoc['overdue']) }}</td>
                             <td style="text-align:right; color:var(--cbm-text-muted);">{{ number_format($mAoc['no_record']) }}</td>
                             <td style="text-align:right; font-weight:800;">{{ number_format($mAoc['compliant_pct'], 1) }}%</td>
                         </tr>
@@ -734,16 +734,16 @@
             <div style="font-size:1.45rem; font-weight:900; margin-top:.1rem;">{{ number_format($monitoringSummary['total']) }}</div>
         </div>
         <div class="mod-card" style="padding:.8rem 1rem;">
-            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#3A4EFB;">Compliant</div>
-            <div style="font-size:1.45rem; font-weight:900; color:#3A4EFB; margin-top:.1rem;">{{ number_format($monitoringSummary['compliant']) }}</div>
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#10b981;">Compliant</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#10b981; margin-top:.1rem;">{{ number_format($monitoringSummary['compliant']) }}</div>
         </div>
         <div class="mod-card" style="padding:.8rem 1rem;">
-            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#33A4FA;">Due Soon</div>
-            <div style="font-size:1.45rem; font-weight:900; color:#33A4FA; margin-top:.1rem;">{{ number_format($monitoringSummary['due_soon']) }}</div>
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#f59e0b;">Due Soon</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#f59e0b; margin-top:.1rem;">{{ number_format($monitoringSummary['due_soon']) }}</div>
         </div>
         <div class="mod-card" style="padding:.8rem 1rem;">
-            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#252943;">Overdue</div>
-            <div style="font-size:1.45rem; font-weight:900; color:#252943; margin-top:.1rem;">{{ number_format($monitoringSummary['overdue']) }}</div>
+            <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#ef4444;">Overdue</div>
+            <div style="font-size:1.45rem; font-weight:900; color:#ef4444; margin-top:.1rem;">{{ number_format($monitoringSummary['overdue']) }}</div>
         </div>
         <div class="mod-card" style="padding:.8rem 1rem;">
             <div class="mod-subtitle" style="font-size:.7rem; font-weight:800; text-transform:uppercase; color:#94a3b8;">No Record</div>
@@ -998,9 +998,9 @@
                     <button type="button" wire:click="goToCalendarToday" class="fum-cal-nav-btn" style="font-size:.74rem; margin-left:.25rem;">Today</button>
                 </div>
                 <div class="fum-cal-legend">
-                    <span><span class="fum-cal-dot" style="background:#252943;"></span>Overdue</span>
-                    <span><span class="fum-cal-dot" style="background:#33A4FA;"></span>Due Soon</span>
-                    <span><span class="fum-cal-dot" style="background:#3A4EFB;"></span>Scheduled</span>
+                    <span><span class="fum-cal-dot" style="background:#ef4444;"></span>Overdue</span>
+                    <span><span class="fum-cal-dot" style="background:#f59e0b;"></span>Due Soon</span>
+                    <span><span class="fum-cal-dot" style="background:#10b981;"></span>Scheduled</span>
                 </div>
             </div>
 
@@ -1208,12 +1208,12 @@
                             <div>
                                 <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">WO No. *</label>
                                 <input type="text" wire:model="wo_number" data-nodoc-input placeholder="Contoh: WO-FUM-2026-01" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
-                                @error('wo_number') <span style="color:var(--cbm-status-danger-text, #252943); font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('wo_number') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Reg AC *</label>
                                 <input type="text" wire:model="aircraft_registration" placeholder="Contoh: PK-LQF" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
-                                @error('aircraft_registration') <span style="color:var(--cbm-status-danger-text, #252943); font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('aircraft_registration') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
 
@@ -1221,7 +1221,7 @@
                             <div>
                                 <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Date *</label>
                                 <input type="date" wire:model="date" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
-                                @error('date') <span style="color:var(--cbm-status-danger-text, #252943); font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('date') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Station *</label>
@@ -1230,7 +1230,7 @@
                                         <option value="{{ $st->kode }}">{{ $st->kode }}{{ $st->kota ? ' ('.$st->kota.')' : '' }}</option>
                                     @endforeach
                                 </select>
-                                @error('station') <span style="color:var(--cbm-status-danger-text, #252943); font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('station') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                             <div>
                                 <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Status *</label>
@@ -1239,14 +1239,14 @@
                                     <option value="In Progress">In Progress</option>
                                     <option value="Closed">Closed</option>
                                 </select>
-                                @error('status') <span style="color:var(--cbm-status-danger-text, #252943); font-size:.72rem;">{{ $message }}</span> @enderror
+                                @error('status') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                             </div>
                         </div>
 
                         <div style="margin-bottom:.85rem;">
                             <label style="display:block; font-size:.78rem; font-weight:700; color:var(--cbm-text); margin-bottom:.3rem;">Description</label>
                             <input type="text" wire:model="description" placeholder="Fumigasi Cockpit & Cabin Area" class="cbm-input-control" style="width:100%; padding:.4rem .65rem; font-size:.82rem;">
-                            @error('description') <span style="color:var(--cbm-status-danger-text, #252943); font-size:.72rem;">{{ $message }}</span> @enderror
+                            @error('description') <span style="color:var(--cbm-status-danger-text, #ef4444); font-size:.72rem;">{{ $message }}</span> @enderror
                         </div>
 
                         <div class="fum-modal-grid-2">

@@ -10,7 +10,7 @@
     </style>
 
     @php
-        $tones = ['success' => ['#34d399', 'rgba(52,211,153,.15)'], 'failed' => ['#252943', 'rgba(239,68,68,.16)'], 'none' => ['#94a3b8', 'rgba(148,163,184,.13)']];
+        $tones = ['success' => ['#34d399', 'rgba(52,211,153,.15)'], 'failed' => ['#ef4444', 'rgba(239,68,68,.16)'], 'none' => ['#94a3b8', 'rgba(148,163,184,.13)']];
         $every = ['hourly' => 'tiap jam', 'daily' => 'tiap hari'];
     @endphp
 
@@ -41,7 +41,7 @@
                                 @if($s['every']) · otomatis {{ $every[$s['every']] ?? $s['every'] }}@endif
                                 @if($s['tab']) · tab {{ $s['tab'] }}@endif
                             </div>
-                            @if($s['last_message'])<div class="kd-sub" style="color:{{ $status === 'failed' ? '#252943' : 'var(--cbm-text-muted)' }};">{{ $s['last_message'] }}</div>@endif
+                            @if($s['last_message'])<div class="kd-sub" style="color:{{ $status === 'failed' ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $s['last_message'] }}</div>@endif
 
                             @if($s['spreadsheet_id'])
                                 <a class="kd-sub" href="https://docs.google.com/spreadsheets/d/{{ $s['spreadsheet_id'] }}/edit" target="_blank" rel="noopener noreferrer" style="color:var(--cbm-nav-active-t);">Buka sheet ↗</a>

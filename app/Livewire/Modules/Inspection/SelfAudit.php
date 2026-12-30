@@ -21,6 +21,8 @@ use App\Services\Inspection\SelfAuditService;
 use App\Services\Inspection\SelfAuditStationMonitorService;
 use App\Services\Kpi\NsrdiPivotService;
 use App\Support\DocNoNormalizer;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -1256,7 +1258,7 @@ class SelfAudit extends Component
         };
 
         // ── 1. Self Audit History Query ──
-        $historyQuery = SelfAuditModel::with(['items', 'defects'])
+        $historyBaseQuery = SelfAuditModel::query()
             ->tap(function ($q) use ($applyStationScope, $applyDivisionScope): void {
                 $applyStationScope($q, 'station');
                 $applyDivisionScope($q, 'schedule_type');
@@ -1283,111 +1285,138 @@ class SelfAudit extends Component
             ->when($this->inspectorFilter !== '', fn ($q) => $q->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))]))
             ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
             ->when($this->dateStart, fn ($q) => $q->whereDate('plan_date', '>=', $this->dateStart))
-            ->when($this->dateEnd, fn ($q) => $q->whereDate('plan_date', '<=', $this->dateEnd))
-            ->orderBy('plan_date', 'desc')
-            ->orderBy('id', 'desc');
+            ->when($this->dateEnd, fn ($q) => $q->whereDate('plan_date', '<=', $this->dateEnd));
 
-        $audits = $historyQuery->scrollPaginate(25);
+        $audits = $this->activeTab === 'history'
+            ? (clone $historyBaseQuery)
+                ->with(['items', 'defects'])
+                ->orderBy('plan_date', 'desc')
+                ->orderBy('id', 'desc')
+                ->scrollPaginate(25)
+            : new LengthAwarePaginator([], (clone $historyBaseQuery)->count(), 25, 1);
 
         // ── 2. Self Audit Aircraft Findings Query (separated from Room Findings) ──
-        $aircraftFindingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
-            ->whereHas('selfAudit', function ($aq) use ($applyStationScope, $applyDivisionScope): void {
-                $aq->where(fn ($sub) => $sub
-                    ->whereNull('audit_type')
-                    ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT));
-                $applyStationScope($aq, 'station');
-                $applyDivisionScope($aq, 'schedule_type');
-            })
-            ->when($this->search, function ($q) {
-                $term = strtolower(trim($this->search));
-                $q->where(function ($sub) use ($term) {
-                    $sub->where('no_finding', 'like', "%{$term}%")
-                        ->orWhere('defect_description', 'like', "%{$term}%")
-                        ->orWhere('checkpoint_title', 'like', "%{$term}%")
-                        ->orWhereHas('selfAudit', function ($aq) use ($term) {
-                            $aq->where('ac_reg', 'like', "%{$term}%")
-                                ->orWhere('station', 'like', "%{$term}%");
-                        });
-                });
-            })
-            ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
-            ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
-            ->when($this->inspectorFilter !== '', fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))])))
-            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
-            ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
-            ->orderBy('id', 'desc');
+        if ($this->activeTab === 'defects') {
+            $aircraftFindingsQuery = SelfAuditDefect::with(['selfAudit.items', 'ictFinding'])
+                ->whereHas('selfAudit', function ($aq) use ($applyStationScope, $applyDivisionScope): void {
+                    $aq->where(fn ($sub) => $sub
+                        ->whereNull('audit_type')
+                        ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT));
+                    $applyStationScope($aq, 'station');
+                    $applyDivisionScope($aq, 'schedule_type');
+                })
+                ->when($this->search, function ($q) {
+                    $term = strtolower(trim($this->search));
+                    $q->where(function ($sub) use ($term) {
+                        $sub->where('no_finding', 'like', "%{$term}%")
+                            ->orWhere('defect_description', 'like', "%{$term}%")
+                            ->orWhere('checkpoint_title', 'like', "%{$term}%")
+                            ->orWhereHas('selfAudit', function ($aq) use ($term) {
+                                $aq->where('ac_reg', 'like', "%{$term}%")
+                                    ->orWhere('station', 'like', "%{$term}%");
+                            });
+                    });
+                })
+                ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
+                ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
+                ->when($this->inspectorFilter !== '', fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))])))
+                ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
+                ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
+                ->orderBy('id', 'desc');
 
-        $defectFindings = $aircraftFindingsQuery->scrollPaginate(25, ['*'], 'findings_page');
+            $defectFindings = $aircraftFindingsQuery->scrollPaginate(25, ['*'], 'findings_page');
+        } else {
+            $defectFindings = new LengthAwarePaginator([], 0, 25, 1, ['pageName' => 'findings_page']);
+        }
 
         // ── 2a. Self Audit Room Findings Query (standalone facility clearance tracking) ──
-        $roomFindingsQuery = SelfAuditDefect::with(['selfAudit'])
-            ->whereHas('selfAudit', function ($aq) use ($applyStationScope, $applyDivisionScope): void {
-                $aq->where('audit_type', SelfAuditModel::TYPE_ROOM);
-                $applyStationScope($aq, 'station');
-                $applyDivisionScope($aq, 'schedule_type');
-            })
-            ->when($this->search, function ($q) {
-                $term = strtolower(trim($this->search));
-                $q->where(function ($sub) use ($term) {
-                    $sub->where('no_finding', 'like', "%{$term}%")
-                        ->orWhere('defect_description', 'like', "%{$term}%")
-                        ->orWhere('checkpoint_title', 'like', "%{$term}%")
-                        ->orWhereHas('selfAudit', function ($aq) use ($term) {
-                            $aq->where('room_name', 'like', "%{$term}%")
-                                ->orWhere('room_location', 'like', "%{$term}%")
-                                ->orWhere('station', 'like', "%{$term}%");
-                        });
-                });
-            })
-            ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
-            ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
-            ->when($this->inspectorFilter !== '', fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))])))
-            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
-            ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
-            ->orderBy('id', 'desc');
+        if ($this->activeTab === 'room_findings') {
+            $roomFindingsQuery = SelfAuditDefect::with(['selfAudit'])
+                ->whereHas('selfAudit', function ($aq) use ($applyStationScope, $applyDivisionScope): void {
+                    $aq->where('audit_type', SelfAuditModel::TYPE_ROOM);
+                    $applyStationScope($aq, 'station');
+                    $applyDivisionScope($aq, 'schedule_type');
+                })
+                ->when($this->search, function ($q) {
+                    $term = strtolower(trim($this->search));
+                    $q->where(function ($sub) use ($term) {
+                        $sub->where('no_finding', 'like', "%{$term}%")
+                            ->orWhere('defect_description', 'like', "%{$term}%")
+                            ->orWhere('checkpoint_title', 'like', "%{$term}%")
+                            ->orWhereHas('selfAudit', function ($aq) use ($term) {
+                                $aq->where('room_name', 'like', "%{$term}%")
+                                    ->orWhere('room_location', 'like', "%{$term}%")
+                                    ->orWhere('station', 'like', "%{$term}%");
+                            });
+                    });
+                })
+                ->when($this->divisionFilter && $lockedDivision === null, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('UPPER(TRIM(schedule_type)) = ?', [strtoupper($this->divisionFilter)])))
+                ->when($this->stationFilter, fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->where('station', $this->stationFilter)))
+                ->when($this->inspectorFilter !== '', fn ($q) => $q->whereHas('selfAudit', fn ($aq) => $aq->whereRaw('LOWER(TRIM(inspector_name)) = ?', [mb_strtolower(trim($this->inspectorFilter))])))
+                ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter))
+                ->orderByRaw("CASE WHEN status = 'Closed' THEN 1 ELSE 0 END")
+                ->orderBy('id', 'desc');
 
-        $roomFindingsList = $roomFindingsQuery->scrollPaginate(25, ['*'], 'room_findings_page');
+            $roomFindingsList = $roomFindingsQuery->scrollPaginate(25, ['*'], 'room_findings_page');
+        } else {
+            $roomFindingsList = new LengthAwarePaginator([], 0, 25, 1, ['pageName' => 'room_findings_page']);
+        }
 
         // ── 2b. Query Self Audit Plan Registrasi (PI & Multi-Divisi) ──
         $planService = app(SelfAuditPlanService::class);
-        $plansQuery = SelfAuditPlan::with('selfAudit:id,no_rec,score,status')
+        if ($this->activeTab === 'plan') {
+            $plansQuery = SelfAuditPlan::with('selfAudit:id,no_rec,score,status')
+                ->tap(function ($q) use ($applyStationScope, $applyDivisionScope): void {
+                    $applyStationScope($q, 'station');
+                    $applyDivisionScope($q, 'division');
+                })
+                ->when($this->planSearch, function ($q) {
+                    $term = strtolower(trim($this->planSearch));
+                    $q->where(function ($sub) use ($term) {
+                        $sub->where('aircraft_registration', 'like', "%{$term}%")
+                            ->orWhere('station', 'like', "%{$term}%")
+                            ->orWhere('operator', 'like', "%{$term}%")
+                            ->orWhere('assigned_inspector', 'like', "%{$term}%")
+                            ->orWhere('notes', 'like', "%{$term}%");
+                    });
+                })
+                ->when($this->planDivisionFilter && $lockedDivision === null, fn ($q) => $q->where('division', $this->planDivisionFilter))
+                ->when($this->planStationFilter, fn ($q) => $q->where('station', $this->planStationFilter))
+                ->when($this->planStatusFilter, fn ($q) => $q->where('status', $this->planStatusFilter))
+                ->when($this->planDateFrom, fn ($q) => $q->whereDate('plan_date', '>=', $this->planDateFrom))
+                ->when($this->planDateTo, fn ($q) => $q->whereDate('plan_date', '<=', $this->planDateTo))
+                ->orderBy('plan_date', 'desc')
+                ->orderBy('id', 'desc');
+
+            $plans = $plansQuery->scrollPaginate(25, ['*'], 'plans_page');
+        } else {
+            $plans = new LengthAwarePaginator([], 0, 25, 1, ['pageName' => 'plans_page']);
+        }
+
+        $planAgg = SelfAuditPlan::query()
             ->tap(function ($q) use ($applyStationScope, $applyDivisionScope): void {
                 $applyStationScope($q, 'station');
                 $applyDivisionScope($q, 'division');
             })
-            ->when($this->planSearch, function ($q) {
-                $term = strtolower(trim($this->planSearch));
-                $q->where(function ($sub) use ($term) {
-                    $sub->where('aircraft_registration', 'like', "%{$term}%")
-                        ->orWhere('station', 'like', "%{$term}%")
-                        ->orWhere('operator', 'like', "%{$term}%")
-                        ->orWhere('assigned_inspector', 'like', "%{$term}%")
-                        ->orWhere('notes', 'like', "%{$term}%");
-                });
-            })
-            ->when($this->planDivisionFilter && $lockedDivision === null, fn ($q) => $q->where('division', $this->planDivisionFilter))
-            ->when($this->planStationFilter, fn ($q) => $q->where('station', $this->planStationFilter))
-            ->when($this->planStatusFilter, fn ($q) => $q->where('status', $this->planStatusFilter))
-            ->when($this->planDateFrom, fn ($q) => $q->whereDate('plan_date', '>=', $this->planDateFrom))
-            ->when($this->planDateTo, fn ($q) => $q->whereDate('plan_date', '<=', $this->planDateTo))
-            ->orderBy('plan_date', 'desc')
-            ->orderBy('id', 'desc');
-
-        $plans = $plansQuery->scrollPaginate(25, ['*'], 'plans_page');
-
-        $scopedPlanBase = function () use ($applyStationScope, $applyDivisionScope) {
-            $query = SelfAuditPlan::query();
-            $applyStationScope($query, 'station');
-            $applyDivisionScope($query, 'division');
-
-            return $query;
-        };
+            ->selectRaw(
+                'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as planned, '
+                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as done, '
+                .'SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) as cancelled, '
+                ."SUM(CASE WHEN division = 'PI' AND status = ? THEN 1 ELSE 0 END) as pi_planned",
+                [
+                    SelfAuditPlan::STATUS_PLANNED,
+                    SelfAuditPlan::STATUS_DONE,
+                    SelfAuditPlan::STATUS_CANCELLED,
+                    SelfAuditPlan::STATUS_PLANNED,
+                ]
+            )
+            ->first();
 
         $planStats = [
-            'planned' => $scopedPlanBase()->where('status', SelfAuditPlan::STATUS_PLANNED)->count(),
-            'done' => $scopedPlanBase()->where('status', SelfAuditPlan::STATUS_DONE)->count(),
-            'cancelled' => $scopedPlanBase()->where('status', SelfAuditPlan::STATUS_CANCELLED)->count(),
-            'pi_planned' => $scopedPlanBase()->where('division', 'PI')->where('status', SelfAuditPlan::STATUS_PLANNED)->count(),
+            'planned' => (int) ($planAgg->planned ?? 0),
+            'done' => (int) ($planAgg->done ?? 0),
+            'cancelled' => (int) ($planAgg->cancelled ?? 0),
+            'pi_planned' => (int) ($planAgg->pi_planned ?? 0),
         ];
 
         // Live Anti-Double-Check for Aircraft Input Form & Plan Modal
@@ -1409,9 +1438,9 @@ class SelfAudit extends Component
         // Ringkasan Kesiapan Multi-Divisi menuju Quality Inspection Feb 2027
         $readiness = $planService->readinessSummary();
 
-        // ── 3. Agregat KPI Statistik ──
-        $nowMonth = now()->month;
-        $nowYear = now()->year;
+        // ── 3. Agregat KPI Statistik (Single-Pass Aggregates) ──
+        $monthStart = now()->startOfMonth()->toDateString();
+        $monthEnd = now()->endOfMonth()->toDateString().' 23:59:59';
 
         $scopedAuditBase = function () use ($applyStationScope, $applyDivisionScope) {
             $query = SelfAuditModel::query();
@@ -1421,65 +1450,70 @@ class SelfAudit extends Component
             return $query;
         };
 
-        $scopedDefectBase = function () use ($applyStationScope, $applyDivisionScope) {
-            return SelfAuditDefect::whereHas('selfAudit', function ($aq) use ($applyStationScope, $applyDivisionScope): void {
-                $applyStationScope($aq, 'station');
-                $applyDivisionScope($aq, 'schedule_type');
-            });
-        };
+        $auditAgg = $scopedAuditBase()
+            ->selectRaw(
+                'COUNT(*) as total_all, '
+                ."SUM(CASE WHEN status = 'Passed' THEN 1 ELSE 0 END) as passed_cnt, "
+                .'SUM(CASE WHEN plan_date >= ? AND plan_date <= ? THEN 1 ELSE 0 END) as month_cnt, '
+                .'COUNT(DISTINCT inspector_name) as active_techs',
+                [$monthStart, $monthEnd]
+            )
+            ->first();
 
-        $totalMonthAudits = $scopedAuditBase()
-            ->whereMonth('plan_date', $nowMonth)
-            ->whereYear('plan_date', $nowYear)
-            ->count();
-
-        $allAuditsCount = $scopedAuditBase()->count();
-        $passedAuditsCount = $scopedAuditBase()->where('status', 'Passed')->count();
+        $allAuditsCount = (int) ($auditAgg->total_all ?? 0);
+        $passedAuditsCount = (int) ($auditAgg->passed_cnt ?? 0);
+        $totalMonthAudits = (int) ($auditAgg->month_cnt ?? 0);
+        $activeTechCount = (int) ($auditAgg->active_techs ?? 0);
 
         $passRate = $allAuditsCount > 0
             ? number_format(($passedAuditsCount / $allAuditsCount) * 100, 2)
             : '100.00';
 
-        $totalPublishedFindings = $scopedDefectBase()->count();
-        $openFindingsCount = $scopedDefectBase()->where('status', '!=', 'Closed')->count();
+        $defectAggQuery = DB::table('self_audit_defects as d')
+            ->join('self_audits as a', 'a.id', '=', 'd.self_audit_id');
+        $applyStationScope($defectAggQuery, 'a.station');
+        $applyDivisionScope($defectAggQuery, 'a.schedule_type');
 
-        $aircraftFindingsTotal = $scopedDefectBase()
-            ->whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub
-                ->whereNull('audit_type')
-                ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT)))
-            ->count();
-        $openAircraftFindingsCount = $scopedDefectBase()
-            ->where('status', '!=', 'Closed')
-            ->whereHas('selfAudit', fn ($aq) => $aq->where(fn ($sub) => $sub
-                ->whereNull('audit_type')
-                ->orWhere('audit_type', SelfAuditModel::TYPE_AIRCRAFT)))
-            ->count();
-
-        $roomFindingsTotal = $scopedDefectBase()
-            ->whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM))
-            ->count();
-        $openRoomFindingsCount = $scopedDefectBase()
-            ->where('status', '!=', 'Closed')
-            ->whereHas('selfAudit', fn ($aq) => $aq->where('audit_type', SelfAuditModel::TYPE_ROOM))
-            ->count();
-
-        $activeTechCount = $scopedAuditBase()->distinct('inspector_name')->count('inspector_name');
+        $defectAgg = $defectAggQuery
+            ->selectRaw(
+                'COUNT(*) as total_findings, '
+                ."SUM(CASE WHEN d.status != 'Closed' THEN 1 ELSE 0 END) as open_findings, "
+                .'SUM(CASE WHEN a.audit_type IS NULL OR a.audit_type = ? THEN 1 ELSE 0 END) as aircraft_findings, '
+                ."SUM(CASE WHEN d.status != 'Closed' AND (a.audit_type IS NULL OR a.audit_type = ?) THEN 1 ELSE 0 END) as open_aircraft_findings, "
+                .'SUM(CASE WHEN a.audit_type = ? THEN 1 ELSE 0 END) as room_findings, '
+                ."SUM(CASE WHEN d.status != 'Closed' AND a.audit_type = ? THEN 1 ELSE 0 END) as open_room_findings",
+                [
+                    SelfAuditModel::TYPE_AIRCRAFT,
+                    SelfAuditModel::TYPE_AIRCRAFT,
+                    SelfAuditModel::TYPE_ROOM,
+                    SelfAuditModel::TYPE_ROOM,
+                ]
+            )
+            ->first();
 
         $stats = [
             'total_audits_month' => $totalMonthAudits,
             'total_audits_all' => $allAuditsCount,
             'pass_rate' => $passRate.'%',
-            'total_findings' => $totalPublishedFindings,
-            'open_findings' => $openFindingsCount,
-            'aircraft_findings' => $aircraftFindingsTotal,
-            'open_aircraft_findings' => $openAircraftFindingsCount,
-            'room_findings' => $roomFindingsTotal,
-            'open_room_findings' => $openRoomFindingsCount,
+            'total_findings' => (int) ($defectAgg->total_findings ?? 0),
+            'open_findings' => (int) ($defectAgg->open_findings ?? 0),
+            'aircraft_findings' => (int) ($defectAgg->aircraft_findings ?? 0),
+            'open_aircraft_findings' => (int) ($defectAgg->open_aircraft_findings ?? 0),
+            'room_findings' => (int) ($defectAgg->room_findings ?? 0),
+            'open_room_findings' => (int) ($defectAgg->open_room_findings ?? 0),
             'active_technicians' => max($activeTechCount, 1),
         ];
 
         // ── 4. Live Category Summary untuk Form Input ──
-        $formSummary = $this->calculateFormCategorySummary();
+        $formSummary = $this->activeTab === 'form'
+            ? $this->calculateFormCategorySummary()
+            : [
+                'categories' => [],
+                'total_sat' => 0,
+                'total_un' => 0,
+                'total_findings' => 0,
+                'score' => 100.00,
+            ];
 
         // ── 5. Detail Data untuk Modal ──
         $selectedAudit = $this->selectedAuditId
@@ -1514,54 +1548,65 @@ class SelfAudit extends Component
             $stationOptions = array_values(array_unique(array_merge(NsrdiPivotService::STATION_ORDER, $masterStations, $dbStations)));
         }
 
-        $inspectorOptions = $scopedAuditBase()
-            ->whereNotNull('inspector_name')
-            ->where('inspector_name', '!=', '')
-            ->distinct()
-            ->pluck('inspector_name')
-            ->map(fn ($name) => trim((string) $name))
-            ->filter()
-            ->unique(fn (string $name) => mb_strtolower($name))
-            ->sort(SORT_NATURAL | SORT_FLAG_CASE)
-            ->values()
-            ->all();
-
-        $aircraftList = Aircraft::query()
-            ->where('status', 'Aktif')
-            ->orderBy('registration')
-            ->pluck('registration')
-            ->all();
-
-        $dbRooms = Schema::hasColumn('self_audits', 'room_name')
-            ? SelfAuditModel::query()
-                ->whereNotNull('room_name')
-                ->where('room_name', '!=', '')
+        $inspectorOptions = in_array($this->activeTab, ['history', 'defects', 'room_findings'], true)
+            ? $scopedAuditBase()
+                ->whereNotNull('inspector_name')
+                ->where('inspector_name', '!=', '')
                 ->distinct()
-                ->pluck('room_name')
+                ->pluck('inspector_name')
+                ->map(fn ($name) => trim((string) $name))
+                ->filter()
+                ->unique(fn (string $name) => mb_strtolower($name))
+                ->sort(SORT_NATURAL | SORT_FLAG_CASE)
+                ->values()
                 ->all()
             : [];
-        $imsLocations = Schema::hasTable('ims_locations')
-            ? ImsLocation::query()->where('is_active', true)->pluck('name')->all()
-            : [];
-        $workshopRacks = Schema::hasTable('workshop_racks')
-            ? WorkshopRack::query()->pluck('rack_name')->all()
-            : [];
-        $roomOptions = array_values(array_unique(array_filter(array_map(
-            fn ($v) => trim((string) $v),
-            array_merge(self::STANDARD_ROOMS, $dbRooms, $imsLocations, $workshopRacks)
-        ))));
-        sort($roomOptions);
 
-        $year = $this->summaryYear > 0 ? $this->summaryYear : (int) now()->year;
-        $month = $this->summaryMonth >= 1 && $this->summaryMonth <= 12 ? $this->summaryMonth : (int) now()->month;
-        $summaryMatrix = app(SelfAuditFindingSummaryService::class)->buildSummary(
-            $year,
-            $month,
-            $this->summaryWeek,
-            $this->summarySource,
-            $this->summaryStation,
-            $this->summarySort
-        );
+        $aircraftList = $this->activeTab === 'form'
+            ? Aircraft::query()
+                ->where('status', 'Aktif')
+                ->orderBy('registration')
+                ->pluck('registration')
+                ->all()
+            : [];
+
+        if ($this->activeTab === 'form') {
+            $dbRooms = Schema::hasColumn('self_audits', 'room_name')
+                ? SelfAuditModel::query()
+                    ->whereNotNull('room_name')
+                    ->where('room_name', '!=', '')
+                    ->distinct()
+                    ->pluck('room_name')
+                    ->all()
+                : [];
+            $imsLocations = Schema::hasTable('ims_locations')
+                ? ImsLocation::query()->where('is_active', true)->pluck('name')->all()
+                : [];
+            $workshopRacks = Schema::hasTable('workshop_racks')
+                ? WorkshopRack::query()->pluck('rack_name')->all()
+                : [];
+            $roomOptions = array_values(array_unique(array_filter(array_map(
+                fn ($v) => trim((string) $v),
+                array_merge(self::STANDARD_ROOMS, $dbRooms, $imsLocations, $workshopRacks)
+            ))));
+            sort($roomOptions);
+        } else {
+            $roomOptions = [];
+        }
+
+        $summaryMatrix = [];
+        if ($this->activeTab === 'summary') {
+            $year = $this->summaryYear > 0 ? $this->summaryYear : (int) now()->year;
+            $month = $this->summaryMonth >= 1 && $this->summaryMonth <= 12 ? $this->summaryMonth : (int) now()->month;
+            $summaryMatrix = app(SelfAuditFindingSummaryService::class)->buildSummary(
+                $year,
+                $month,
+                $this->summaryWeek,
+                $this->summarySource,
+                $this->summaryStation,
+                $this->summarySort
+            );
+        }
 
         $stationMonitor = null;
         if ($this->activeTab === 'monitoring') {

@@ -18,10 +18,10 @@
 .kpi-sum-label { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:var(--cbm-text-muted); }
 .kpi-sum-value { font-size:1.6rem; font-weight:800; color:var(--cbm-text); line-height:1.2; margin-top:.3rem; font-variant-numeric:tabular-nums; }
 .kpi-sum-hint { font-size:.72rem; color:var(--cbm-text-muted); margin-top:.2rem; }
-.kpi-sum-card.kpi-sum-lavender { background:var(--cbm-lavender-surface, #2E2D4D); border-color:var(--cbm-lavender-border, #423F73); }
-.kpi-sum-card.kpi-sum-lavender .kpi-sum-label { color:var(--cbm-lavender, #DAD9FB); }
-.cbm-light .kpi-sum-card.kpi-sum-lavender { background:#F4F3FF; border-color:#DAD9FB; }
-.cbm-light .kpi-sum-card.kpi-sum-lavender .kpi-sum-label { color:#38366B; }
+.kpi-sum-card.kpi-sum-lavender { background:var(--cbm-card-bg); border-color:var(--cbm-card-border); }
+.kpi-sum-card.kpi-sum-lavender .kpi-sum-label { color:var(--cbm-text-muted); }
+.cbm-light .kpi-sum-card.kpi-sum-lavender { background:var(--cbm-card-bg); border-color:var(--cbm-card-border); }
+.cbm-light .kpi-sum-card.kpi-sum-lavender .kpi-sum-label { color:var(--cbm-text-muted); }
 .kpi-row { display:grid; gap:1rem; margin-bottom:1rem; }
 .kpi-row-2 { grid-template-columns:1.4fr 1fr; }
 .kpi-row-2b { grid-template-columns:1fr 1fr; }
@@ -46,7 +46,7 @@
 .kpi-badge-bad { background:#3A1A1C; color:#FF9E9E; border:1px solid rgba(255,107,107,.3); }
 .cbm-light .kpi-badge-ok { background:rgba(22,163,74,.10); color:#15803d; border-color:rgba(22,163,74,.25); }
 .cbm-light .kpi-badge-warn { background:rgba(217,119,6,.10); color:#b45309; border-color:rgba(217,119,6,.25); }
-.cbm-light .kpi-badge-bad { background:rgba(220,38,38,.10); color:#252943; border-color:rgba(220,38,38,.25); }
+.cbm-light .kpi-badge-bad { background:rgba(220,38,38,.10); color:#b91c1c; border-color:rgba(220,38,38,.25); }
 </style>
 
 <div id="sec-kpi" class="cbm-section-title cbm-section" style="scroll-margin-top:8.125rem;">
@@ -243,7 +243,7 @@
         make(document.getElementById('kpi-pie-chart'), {
             type: 'doughnut',
             data: { labels: compKeys, datasets: [{ data: compKeys.map(function (k) { return comp[k]; }),
-                    backgroundColor: ['#3b82f6', '#33A4FA', '#6366f1', '#14b8a6', '#3A4EFB', '#0ea5e9'],
+                    backgroundColor: ['#3b82f6', '#f59e0b', '#6366f1', '#14b8a6', '#10b981', '#0ea5e9'],
                     borderColor: light() ? '#ffffff' : '#0d1117', borderWidth: 3, hoverOffset: 8 }] },
             options: { responsive: true, maintainAspectRatio: false, cutout: '62%',
                        plugins: { legend: { position: 'right', labels: { color: muted(), usePointStyle: true, pointStyle: 'circle', font: { weight: '700', size: 11 } } },

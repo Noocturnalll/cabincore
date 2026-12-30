@@ -7,44 +7,44 @@
 ============================================================ */
 
 .cl {
-    --canvas: #181A2C;
-    --sheet-top: rgba(37, 41, 67, 0.90);
-    --sheet-mid: rgba(37, 41, 67, 0.96);
-    --sheet-solid: #252943;
-    --sheet-border: rgba(222, 224, 237, 0.16);
+    --canvas: #131218;
+    --sheet-top: rgba(29, 28, 36, 0.84);
+    --sheet-mid: rgba(27, 26, 34, 0.95);
+    --sheet-solid: #1B1A22;
+    --sheet-border: rgba(218, 217, 251, 0.16);
     --sheet-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-    --sheet-grid: rgba(222, 224, 237, 0.055);
-    --orb-a: rgba(58, 78, 251, 0.28);
-    --orb-b: rgba(51, 164, 250, 0.18);
-    --orb-c: rgba(227, 255, 59, 0.12);
-    --ring-bd: rgba(222, 224, 237, 0.10);
-    --card-bg: rgba(37, 41, 67, 0.88);
-    --card-bd: rgba(222, 224, 237, 0.18);
+    --sheet-grid: rgba(218, 217, 251, 0.055);
+    --orb-a: rgba(91, 127, 255, 0.22);
+    --orb-b: rgba(198, 196, 247, 0.12);
+    --orb-c: rgba(210, 252, 89, 0.14);
+    --ring-bd: rgba(218, 217, 251, 0.08);
+    --card-bg: rgba(34, 33, 43, 0.72);
+    --card-bd: rgba(218, 217, 251, 0.12);
     --card-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.42);
-    --badge-bg: rgba(58, 78, 251, 0.22);
-    --badge-bd: rgba(51, 164, 250, 0.40);
-    --badge-txt: #FFFFFF;
-    --txt: #FFFFFF;
-    --muted: #C8CCE0;
-    --subtle: #9EA4C2;
-    --input-bg: #181A2C;
-    --input-bd: #363C61;
-    --input-hover: #33A4FA;
-    --blue: #33A4FA;
-    --blue-glow: rgba(51, 164, 250, 0.24);
-    --lavender: #DEE0ED;
-    --cta-bg: #E3FF3B;
-    --cta-bg-hover: #D8F52E;
-    --cta-txt: #252943;
-    --cta-arrow-bg: #252943;
-    --cta-arrow-txt: #E3FF3B;
-    --cta-shadow: 0 10px 26px rgba(227, 255, 59, 0.24);
-    --red: #E3FF3B;
-    --note-bg: rgba(58, 78, 251, 0.16);
-    --note-bd: rgba(51, 164, 250, 0.35);
-    --note-txt: #DEE0ED;
-    --skel-a: #2D3252;
-    --skel-b: #363C61;
+    --badge-bg: rgba(91, 127, 255, 0.14);
+    --badge-bd: rgba(198, 196, 247, 0.22);
+    --badge-txt: #DAD9FB;
+    --txt: #F5F5F7;
+    --muted: #A09FAB;
+    --subtle: #6B6A75;
+    --input-bg: rgba(19, 18, 24, 0.78);
+    --input-bd: #34333F;
+    --input-hover: #525068;
+    --blue: #5B7FFF;
+    --blue-glow: rgba(91, 127, 255, 0.20);
+    --lavender: #DAD9FB;
+    --cta-bg: #D2FC59;
+    --cta-bg-hover: #C6F347;
+    --cta-txt: #17161B;
+    --cta-arrow-bg: #17161B;
+    --cta-arrow-txt: #D2FC59;
+    --cta-shadow: 0 10px 26px rgba(210, 252, 89, 0.22);
+    --red: #FF7B7B;
+    --note-bg: rgba(91, 127, 255, 0.11);
+    --note-bd: rgba(91, 127, 255, 0.24);
+    --note-txt: #C8D4FF;
+    --skel-a: #2C2B33;
+    --skel-b: #3A3945;
 
     min-height: 100vh;
     min-height: 100svh;
@@ -67,44 +67,44 @@
 
 /* --- LIGHT MODE (FocusFlow Calibrated Porcelain, Periwinkle, Cobalt & Soft Lime) --- */
 html.cl-light .cl {
-    --canvas: #DEE0ED;
-    --sheet-top: rgba(244, 245, 250, 0.90);
-    --sheet-mid: rgba(244, 245, 250, 0.96);
-    --sheet-solid: #F4F5FA;
+    --canvas: #E8ECF6;
+    --sheet-top: rgba(247, 248, 253, 0.90);
+    --sheet-mid: rgba(247, 248, 253, 0.96);
+    --sheet-solid: #F7F8FD;
     --sheet-border: #FFFFFF;
-    --sheet-shadow: 0 24px 64px rgba(37, 41, 67, 0.14), 0 4px 16px rgba(37, 41, 67, 0.06);
-    --sheet-grid: rgba(58, 78, 251, 0.075);
-    --orb-a: rgba(58, 78, 251, 0.16);
-    --orb-b: rgba(51, 164, 250, 0.18);
-    --orb-c: rgba(227, 255, 59, 0.28);
-    --ring-bd: rgba(58, 78, 251, 0.12);
+    --sheet-shadow: 0 24px 64px rgba(37, 41, 67, 0.12), 0 4px 16px rgba(37, 41, 67, 0.05);
+    --sheet-grid: rgba(55, 96, 249, 0.07);
+    --orb-a: rgba(55, 96, 249, 0.14);
+    --orb-b: rgba(198, 196, 247, 0.30);
+    --orb-c: rgba(204, 249, 82, 0.22);
+    --ring-bd: rgba(55, 96, 249, 0.11);
     --card-bg: #FFFFFF;
-    --card-bd: #DEE0ED;
-    --card-shadow: 0 20px 44px -14px rgba(37, 41, 67, 0.10), 0 2px 10px -2px rgba(37, 41, 67, 0.05);
-    --badge-bg: #DEE0ED;
-    --badge-bd: #CFD3E4;
-    --badge-txt: #252943;
-    --txt: #252943;
-    --muted: #4A5070;
-    --subtle: #616787;
-    --input-bg: #FFFFFF;
-    --input-bd: #CFD3E4;
-    --input-hover: #3A4EFB;
-    --blue: #3A4EFB;
-    --blue-glow: rgba(58, 78, 251, 0.16);
-    --lavender: #252943;
-    --cta-bg: #252943;
-    --cta-bg-hover: #1D2138;
+    --card-bd: #E5E8F4;
+    --card-shadow: 0 20px 44px -14px rgba(37, 41, 67, 0.09), 0 2px 10px -2px rgba(37, 41, 67, 0.04);
+    --badge-bg: #EDEFFC;
+    --badge-bd: #D5DAF5;
+    --badge-txt: #3760F9;
+    --txt: #17161B;
+    --muted: #5E6484;
+    --subtle: #848AA8;
+    --input-bg: #F6F7FC;
+    --input-bd: #DFE3F2;
+    --input-hover: #3760F9;
+    --blue: #3760F9;
+    --blue-glow: rgba(55, 96, 249, 0.16);
+    --lavender: #38366B;
+    --cta-bg: #17161B;
+    --cta-bg-hover: #26252E;
     --cta-txt: #FFFFFF;
-    --cta-arrow-bg: #E3FF3B;
-    --cta-arrow-txt: #252943;
-    --cta-shadow: 0 12px 28px rgba(37, 41, 67, 0.22);
-    --red: #252943;
-    --note-bg: #DEE0ED;
-    --note-bd: #CFD3E4;
-    --note-txt: #252943;
-    --skel-a: #DEE0ED;
-    --skel-b: #F4F5FA;
+    --cta-arrow-bg: #CCF952;
+    --cta-arrow-txt: #17161B;
+    --cta-shadow: 0 12px 28px rgba(23, 22, 27, 0.18);
+    --red: #dc2626;
+    --note-bg: #F1F3FD;
+    --note-bd: #DCE1F7;
+    --note-txt: #323062;
+    --skel-a: #E8ECF6;
+    --skel-b: #F4F6FC;
 }
 
 /* --- Theme Toggle Button --- */
@@ -418,8 +418,8 @@ html.cl-light .cl {
     width: 0.42rem;
     height: 0.42rem;
     border-radius: 999px;
-    background: #3A4EFB;
-    box-shadow: 0 0 0 2px #E3FF3B;
+    background: #5B7FFF;
+    box-shadow: 0 0 0 2px rgba(91, 127, 255, 0.28);
 }
 
 /* Sheet Heading */
@@ -659,7 +659,7 @@ html.cl-light .cl {
     left: 0;
     right: 0;
     height: 3px;
-    background: linear-gradient(90deg, transparent 0%, #3A4EFB 40%, #33A4FA 65%, #E3FF3B 85%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, #5B7FFF 40%, #DAD9FB 65%, #D2FC59 85%, transparent 100%);
     background-size: 200% 100%;
     animation: clCardProgressSlide 1.05s ease-in-out infinite;
     z-index: 5;
@@ -764,15 +764,15 @@ html.cl-light .cl {
     display: block;
 }
 .cl-launch-ring {
-    fill: rgba(58, 78, 251, 0.12);
-    stroke: #3A4EFB;
+    fill: rgba(91, 127, 255, 0.14);
+    stroke: #5B7FFF;
     stroke-width: 2.5;
     stroke-dasharray: 150;
     stroke-dashoffset: 150;
 }
 .cl-launch-tick {
     fill: none;
-    stroke: #252943;
+    stroke: #17161B;
     stroke-width: 3.2;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -780,11 +780,11 @@ html.cl-light .cl {
     stroke-dashoffset: 42;
 }
 html:not(.cl-light) .cl-launch-ring {
-    fill: rgba(227, 255, 59, 0.16);
-    stroke: #E3FF3B;
+    fill: rgba(210, 252, 89, 0.16);
+    stroke: #D2FC59;
 }
 html:not(.cl-light) .cl-launch-tick {
-    stroke: #E3FF3B;
+    stroke: #D2FC59;
 }
 @keyframes clDrawStroke {
     to { stroke-dashoffset: 0; }
@@ -823,7 +823,7 @@ html:not(.cl-light) .cl-launch-tick {
     height: 100%;
     width: 12%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #3A4EFB 0%, #33A4FA 60%, #E3FF3B 100%);
+    background: linear-gradient(90deg, #5B7FFF 0%, #DAD9FB 60%, #D2FC59 100%);
 }
 .cl-launch.is-active .cl-launch-progress {
     animation: clLaunchBar 0.48s cubic-bezier(.16, 1, .3, 1) forwards;
@@ -1112,8 +1112,8 @@ html.cl-light #clMoon { display: block !important; }
         width: 7px;
         height: 7px;
         border-radius: 999px;
-        background: #E3FF3B;
-        box-shadow: 0 0 10px rgba(227, 255, 59, 0.85);
+        background: #D2FC59;
+        box-shadow: 0 0 10px rgba(210, 252, 89, 0.85);
     }
     .cl-h1 {
         font-family: 'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif;
@@ -1125,7 +1125,7 @@ html.cl-light #clMoon { display: block !important; }
         margin: 0 0 1rem;
     }
     .cl-h1 span {
-        color: #E3FF3B;
+        color: #D2FC59;
     }
     .cl-hero-p {
         color: rgba(245, 245, 247, 0.82);

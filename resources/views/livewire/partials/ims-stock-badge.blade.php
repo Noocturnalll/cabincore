@@ -22,12 +22,12 @@
                 <a href="{{ route('ims.catalog') }}"
                    wire:navigate
                    title="Stok IMS tersedia — {{ $locTooltip }}"
-                   style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .4rem;border-radius:4px;font-size:.66rem;font-weight:800;background:rgba(16,185,129,0.14);color:#3A4EFB;border:1px solid rgba(16,185,129,0.34);text-decoration:none;white-space:nowrap;">
+                   style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .4rem;border-radius:4px;font-size:.66rem;font-weight:800;background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.34);text-decoration:none;white-space:nowrap;">
                     IMS: {{ $qtyFormatted }} {{ $stockInfo['unit'] }}
                 </a>
             @else
                 <span title="Stok IMS tersedia — {{ $locTooltip }}"
-                      style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .4rem;border-radius:4px;font-size:.66rem;font-weight:800;background:rgba(16,185,129,0.14);color:#3A4EFB;border:1px solid rgba(16,185,129,0.34);white-space:nowrap;">
+                      style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .4rem;border-radius:4px;font-size:.66rem;font-weight:800;background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.34);white-space:nowrap;">
                     IMS: {{ $qtyFormatted }} {{ $stockInfo['unit'] }}
                 </span>
             @endif
@@ -35,7 +35,7 @@
     @elseif($stockInfo !== null)
         <div style="margin-top:2px;">
             <span title="Terdaftar di IMS, saldo saat ini 0"
-                  style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .4rem;border-radius:4px;font-size:.66rem;font-weight:800;background:rgba(239,68,68,0.12);color:#252943;border:1px solid rgba(239,68,68,0.32);white-space:nowrap;">
+                  style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .4rem;border-radius:4px;font-size:.66rem;font-weight:800;background:rgba(239,68,68,0.12);color:#ef4444;border:1px solid rgba(239,68,68,0.32);white-space:nowrap;">
                 IMS: Habis (0)
             </span>
         </div>

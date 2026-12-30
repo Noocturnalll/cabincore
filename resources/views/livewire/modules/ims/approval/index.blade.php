@@ -55,7 +55,7 @@
                                     <span class="{{ $overdue ? 'mod-badge-open' : 'mod-badge-progress' }}">
                                         {{ $trx->expected_return_date?->format('d M Y') ?? '-' }}
                                     </span>
-                                    @if($overdue)<div class="mod-aircraft-sub" style="color:#252943;">Terlambat {{ $trx->expected_return_date->diffInDays(today()) }} hari</div>@endif
+                                    @if($overdue)<div class="mod-aircraft-sub" style="color:#ef4444;">Terlambat {{ $trx->expected_return_date->diffInDays(today()) }} hari</div>@endif
                                 @elseif($trx->status === 'pending_approval')
                                     <span class="mod-badge-progress"><span class="mod-badge-dot"></span> Pending</span>
                                 @elseif($trx->status === 'approved')
@@ -66,7 +66,7 @@
                                         </div>
                                     @endif
                                     @if($isLoan)
-                                        <div class="mod-aircraft-sub" style="{{ $overdue ? 'color:#252943;' : '' }}">{{ $trx->is_returned ? 'Sudah dikembalikan' : 'Pinjaman, kembali '.($trx->expected_return_date?->format('d M Y') ?? '-') }}</div>
+                                        <div class="mod-aircraft-sub" style="{{ $overdue ? 'color:#ef4444;' : '' }}">{{ $trx->is_returned ? 'Sudah dikembalikan' : 'Pinjaman, kembali '.($trx->expected_return_date?->format('d M Y') ?? '-') }}</div>
                                     @endif
                                 @elseif($trx->status === 'rejected')
                                     <span class="mod-badge-open"><span class="mod-badge-dot"></span> Rejected</span>
@@ -81,9 +81,9 @@
                                             @if((int) $trx->requested_by === (int) auth()->id() && ! config('ims.approval.allow_self_approval'))
                                                 <span class="mod-aircraft-sub" title="Permintaan Anda sendiri harus disetujui orang lain">Menunggu approver lain</span>
                                             @else
-                                                <button type="button" wire:click="approve({{ $trx->id }})" wire:confirm="Setujui transaksi {{ $trx->code }}?" class="mod-action-btn" style="color:#3A4EFB;border-color:rgba(16,185,129,.4);">Setujui</button>
+                                                <button type="button" wire:click="approve({{ $trx->id }})" wire:confirm="Setujui transaksi {{ $trx->code }}?" class="mod-action-btn" style="color:#10b981;border-color:rgba(16,185,129,.4);">Setujui</button>
                                             @endif
-                                            <button type="button" wire:click="confirmReject({{ $trx->id }})" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Tolak</button>
+                                            <button type="button" wire:click="confirmReject({{ $trx->id }})" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Tolak</button>
                                         @endcan
                                     @endif
 
@@ -92,7 +92,7 @@
                                             <button type="button" wire:click="openHandover({{ $trx->id }})" class="mod-action-btn">Serah terima</button>
                                         @endif
                                         @if($isLoan && ! $trx->is_returned)
-                                            <button type="button" wire:click="receiveLoan({{ $trx->id }})" wire:confirm="Terima pengembalian {{ $trx->code }}? Stok akan bertambah." class="mod-action-btn" style="color:#3A4EFB;border-color:rgba(16,185,129,.4);">Terima kembali</button>
+                                            <button type="button" wire:click="receiveLoan({{ $trx->id }})" wire:confirm="Terima pengembalian {{ $trx->code }}? Stok akan bertambah." class="mod-action-btn" style="color:#10b981;border-color:rgba(16,185,129,.4);">Terima kembali</button>
                                         @endif
                                     @endcan
                                 </div>
@@ -123,11 +123,11 @@
                                 <td colspan="6" style="background:var(--cbm-nav-hover);padding:1rem;">
                                     <div style="display:flex;flex-direction:column;gap:.5rem;">
                                         <label class="cbm-form-label" for="rej-{{ $trx->id }}">Alasan penolakan untuk {{ $trx->code }} *</label>
-                                        <textarea id="rej-{{ $trx->id }}" wire:model="rejectReason" class="cbm-form-textarea" rows="2" style="border-color:#252943;"></textarea>
+                                        <textarea id="rej-{{ $trx->id }}" wire:model="rejectReason" class="cbm-form-textarea" rows="2" style="border-color:#ef4444;"></textarea>
                                         @error('rejectReason') <span class="mod-field-error">{{ $message }}</span> @enderror
                                         <div style="display:flex;gap:.5rem;justify-content:flex-end;">
                                             <button type="button" wire:click="$set('selectedTransactionId', null)" class="mod-btn-outline">Batal</button>
-                                            <button type="button" wire:click="reject" class="mod-btn-primary" style="background:#252943;">Konfirmasi tolak</button>
+                                            <button type="button" wire:click="reject" class="mod-btn-primary" style="background:#ef4444;">Konfirmasi tolak</button>
                                         </div>
                                     </div>
                                 </td>

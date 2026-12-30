@@ -11,11 +11,11 @@
             @elseif($leaderStatus === 'open')
                 <span class="badge badge-warning" style="font-size:.66rem;">Open{{ $job['reason_code'] !== '' ? ' · '.$job['reason_code'] : '' }}</span>
             @else
-                <span class="badge" style="font-size:.66rem;background:rgba(245,158,11,.16);color:#33A4FA;border:1px solid rgba(245,158,11,.45);">Belum Diisi</span>
+                <span class="badge" style="font-size:.66rem;background:rgba(245,158,11,.16);color:#f59e0b;border:1px solid rgba(245,158,11,.45);">Belum Diisi</span>
             @endif
             @if(! empty($job['evidence_url']))
                 <a href="{{ $job['evidence_url'] }}" target="_blank" rel="noopener noreferrer"
-                    style="font-size:.7rem;font-weight:700;color:#3A4EFB;text-decoration:none;">
+                    style="font-size:.7rem;font-weight:700;color:#10b981;text-decoration:none;">
                     Evidence ↗
                 </a>
             @endif
@@ -32,13 +32,13 @@
             <button type="button"
                 wire:click="openEvidenceModal('{{ $job['source_key'] }}', {{ $job['sort_id'] }})"
                 class="{{ $leaderStatus === 'closed' ? 'mod-btn-primary' : 'mod-btn-outline' }}"
-                style="padding:.25rem .6rem;font-size:.72rem;{{ $leaderStatus === 'closed' ? 'background:#3A4EFB;border-color:#3A4EFB;color:#fff;' : '' }}">
+                style="padding:.25rem .6rem;font-size:.72rem;{{ $leaderStatus === 'closed' ? 'background:#10b981;border-color:#059669;color:#fff;' : '' }}">
                 Closed
             </button>
             <button type="button"
                 wire:click="openStatusOpenModal('{{ $job['source_key'] }}', {{ $job['sort_id'] }})"
                 class="{{ $leaderStatus === 'open' ? 'mod-btn-primary' : 'mod-btn-outline' }}"
-                style="padding:.25rem .6rem;font-size:.72rem;{{ $leaderStatus === 'open' ? 'background:#33A4FA;border-color:#252943;color:#fff;' : ($isEmptyStatus ? 'border-color:rgba(245,158,11,.55);color:#33A4FA;' : '') }}">
+                style="padding:.25rem .6rem;font-size:.72rem;{{ $leaderStatus === 'open' ? 'background:#f59e0b;border-color:#d97706;color:#fff;' : ($isEmptyStatus ? 'border-color:rgba(245,158,11,.55);color:#f59e0b;' : '') }}">
                 Open
             </button>
         </div>

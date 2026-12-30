@@ -20,7 +20,7 @@
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Nama Role *</label>
                     <input type="text" wire:model="roleName" class="cbm-input" placeholder="Contoh: View Only Tier 1 - STA" style="width:100%;" required />
-                    @error('roleName') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('roleName') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Level Tingkatan — Tier *</label>
@@ -29,7 +29,7 @@
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Label Tingkatan *</label>
                     <input type="text" wire:model="tierName" class="cbm-input" placeholder="Contoh: Tier 1 — Dashboard & Profile STA" style="width:100%;" required />
-                    @error('tierName') <div style="color:#252943;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
+                    @error('tierName') <div style="color:#ef4444;font-size:.74rem;margin-top:.2rem;">{{ $message }}</div> @enderror
                 </div>
                 <div>
                     <label style="display:block;font-size:.76rem;font-weight:700;margin-bottom:.35rem;">Acuan Scope Station — STA *</label>
@@ -120,7 +120,7 @@
                             </td>
                             <td style="text-align:right;">
                                 <button type="button" wire:click="editTier({{ $t->id }})" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;">Edit</button>
-                                <button type="button" wire:click="deleteTier({{ $t->id }})" wire:confirm="Hapus tier ini?" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;color:#252943;">Hapus</button>
+                                <button type="button" wire:click="deleteTier({{ $t->id }})" wire:confirm="Hapus tier ini?" class="mod-btn-outline" style="padding:.25rem .6rem;font-size:.74rem;color:#ef4444;">Hapus</button>
                             </td>
                         </tr>
                     @empty

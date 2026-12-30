@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\DocNoNormalizer;
+use App\Support\SelfAuditChecklistResponseParser;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -77,7 +78,27 @@ class IctFinding extends Model
             if ($model->no_rec !== null) {
                 $model->no_rec = DocNoNormalizer::normalize($model->no_rec);
             }
+            if (SelfAuditChecklistResponseParser::isSerialized($model->defect_description)) {
+                $refs = SelfAuditChecklistResponseParser::extractRefs($model->defect_description);
+                if (trim((string) ($model->remarks ?? '')) === '' && $refs !== []) {
+                    $model->remarks = 'Ref: '.implode(', ', $refs);
+                }
+                $model->defect_description = SelfAuditChecklistResponseParser::extractReadableDescription($model->defect_description);
+            }
         });
+    }
+
+    public function getDefectDescriptionAttribute(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        if (SelfAuditChecklistResponseParser::isSerialized($value)) {
+            return SelfAuditChecklistResponseParser::extractReadableDescription($value);
+        }
+
+        return $value;
     }
 
     protected function casts(): array

@@ -8,9 +8,9 @@
         .cq-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.85rem; padding:.8rem 1rem; margin-bottom:1.1rem; }
         .cq-group { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem; }
         .cq-badge { display:inline-flex; align-items:center; padding:.16rem .55rem; border-radius:999px; font-size:.71rem; font-weight:800; white-space:nowrap; }
-        .cq-badge-green { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); color:var(--cbm-status-success-text, #3A4EFB); }
-        .cq-badge-yellow { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); color:var(--cbm-status-warning-text, #33A4FA); }
-        .cq-badge-red { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); color:var(--cbm-status-danger-text, #252943); }
+        .cq-badge-green { background:var(--cbm-status-success-bg, rgba(16,185,129,.16)); color:var(--cbm-status-success-text, #10b981); }
+        .cq-badge-yellow { background:var(--cbm-status-warning-bg, rgba(245,158,11,.16)); color:var(--cbm-status-warning-text, #f59e0b); }
+        .cq-badge-red { background:var(--cbm-status-danger-bg, rgba(239,68,68,.16)); color:var(--cbm-status-danger-text, #ef4444); }
         .cq-bar-track { width:84px; height:6px; border-radius:999px; background:var(--cbm-card-border); overflow:hidden; display:inline-block; vertical-align:middle; margin-right:.4rem; }
         .cq-bar-fill { display:block; height:100%; border-radius:999px; }
         .cq-reason-row { display:grid; grid-template-columns:minmax(130px, 200px) minmax(0, 1fr) 92px; gap:.65rem; align-items:center; padding:.5rem 0; border-bottom:1px solid var(--cbm-divider, rgba(148,163,184,.14)); font-size:.82rem; }

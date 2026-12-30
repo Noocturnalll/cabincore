@@ -33,7 +33,7 @@
                         <tr wire:key="doc-{{ $doc->id }}">
                             <td>
                                 <div class="mod-aircraft-name">{{ $doc->title }}</div>
-                                @unless($doc->fileExists())<div class="mod-aircraft-sub" style="color:#252943;">File tidak ada di server</div>@endunless
+                                @unless($doc->fileExists())<div class="mod-aircraft-sub" style="color:#ef4444;">File tidak ada di server</div>@endunless
                             </td>
                             <td><span class="mod-badge-inactive">{{ $doc->categoryLabel() }}</span></td>
                             <td><strong>{{ strtoupper($doc->file_extension ?: '-') }}</strong> &middot; {{ $doc->file_size ?: '-' }}</td>
@@ -44,7 +44,7 @@
                                         <a href="{{ route('documents.download', $doc) }}" class="mod-action-btn" style="text-decoration:none;">Unduh</a>
                                     @endif
                                     <button type="button" wire:click="edit({{ $doc->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $doc->id }})" wire:confirm="Hapus dokumen &quot;{{ $doc->title }}&quot; beserta filenya?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $doc->id }})" wire:confirm="Hapus dokumen &quot;{{ $doc->title }}&quot; beserta filenya?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>

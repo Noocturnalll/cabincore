@@ -11,29 +11,17 @@
             white-space: nowrap;
             line-height: 1.3;
         }
-        .ach-mod-FINDING      { background: rgba(244, 63, 94, 0.13); color: #e11d48; border: 1px solid rgba(244, 63, 94, 0.28); }
-        .ach-mod-ICT          { background: rgba(236, 72, 153, 0.13); color: #252943; border: 1px solid rgba(236, 72, 153, 0.28); }
-        .ach-mod-CML          { background: rgba(53, 91, 245, 0.14); color: var(--cbm-blue, #3A4EFB); border: 1px solid rgba(53, 91, 245, 0.28); }
-        .ach-mod-WO           { background: var(--cbm-lavender-surface, #E1E3FA); color: var(--cbm-lavender-text, #2E2D4D); border: 1px solid var(--cbm-lavender-border, #CED1F7); }
-        .ach-mod-DMI          { background: rgba(245, 158, 11, 0.14); color: #252943; border: 1px solid rgba(245, 158, 11, 0.28); }
-        .ach-mod-NSRDI        { background: rgba(239, 68, 68, 0.12); color: #252943; border: 1px solid rgba(239, 68, 68, 0.25); }
-        .ach-mod-DBI          { background: rgba(16, 185, 129, 0.13); color: #3A4EFB; border: 1px solid rgba(16, 185, 129, 0.28); }
-        .ach-mod-PPO          { background: rgba(139, 92, 246, 0.14); color: #252943; border: 1px solid rgba(139, 92, 246, 0.28); }
-        .ach-mod-CLEANING     { background: rgba(14, 165, 233, 0.13); color: #0284c7; border: 1px solid rgba(14, 165, 233, 0.28); }
-        .ach-mod-TRANSIT      { background: rgba(20, 184, 166, 0.13); color: #0d9488; border: 1px solid rgba(20, 184, 166, 0.28); }
-        .ach-mod-SURVEILLANCE { background: rgba(210, 252, 89, 0.22); color: #17161B; border: 1px solid rgba(163, 217, 29, 0.45); }
-        :root:not(.cbm-light) .ach-mod-FINDING      { color: #fb7185; }
-        :root:not(.cbm-light) .ach-mod-ICT          { color: #f472b6; }
-        :root:not(.cbm-light) .ach-mod-DMI          { color: #fbbf24; }
-        :root:not(.cbm-light) .ach-mod-NSRDI        { color: #f87171; }
-        :root:not(.cbm-light) .ach-mod-PPO          { color: #c4b5fd; }
-        :root:not(.cbm-light) .ach-mod-CLEANING     { color: #38bdf8; }
-        :root:not(.cbm-light) .ach-mod-TRANSIT      { color: #2dd4bf; }
-        :root:not(.cbm-light) .ach-mod-SURVEILLANCE {
-            background: rgba(210, 252, 89, 0.16);
-            color: #E3FF3B;
-            border-color: rgba(210, 252, 89, 0.35);
-        }
+        .ach-mod-FINDING      { background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid rgba(248, 113, 113, 0.28); }
+        .ach-mod-ICT          { background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid rgba(248, 113, 113, 0.28); }
+        .ach-mod-CML          { background: var(--cbm-status-info-bg); color: var(--cbm-status-info-text); border: 1px solid rgba(96, 165, 250, 0.28); }
+        .ach-mod-WO           { background: var(--cbm-lavender-surface); color: var(--cbm-lavender-text); border: 1px solid var(--cbm-lavender-border); }
+        .ach-mod-DMI          { background: var(--cbm-status-warning-bg); color: var(--cbm-status-warning-text); border: 1px solid rgba(251, 191, 36, 0.28); }
+        .ach-mod-NSRDI        { background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid rgba(248, 113, 113, 0.28); }
+        .ach-mod-DBI          { background: var(--cbm-status-success-bg); color: var(--cbm-status-success-text); border: 1px solid rgba(52, 211, 153, 0.28); }
+        .ach-mod-PPO          { background: var(--cbm-lavender-surface); color: var(--cbm-lavender-text); border: 1px solid var(--cbm-lavender-border); }
+        .ach-mod-CLEANING     { background: var(--cbm-status-info-bg); color: var(--cbm-status-info-text); border: 1px solid rgba(96, 165, 250, 0.28); }
+        .ach-mod-TRANSIT      { background: var(--cbm-status-info-bg); color: var(--cbm-status-info-text); border: 1px solid rgba(96, 165, 250, 0.28); }
+        .ach-mod-SURVEILLANCE { background: var(--cbm-status-success-bg); color: var(--cbm-status-success-text); border: 1px solid rgba(52, 211, 153, 0.28); }
 
         .ach-sta-chip {
             display: inline-flex;
@@ -57,10 +45,10 @@
             transform: translateY(-1px);
         }
         .ach-sta-filter-chip.is-active {
-            background: var(--cbm-blue);
+            background: var(--cbm-blue-strong);
             color: #FFFFFF;
-            border-color: var(--cbm-blue);
-            box-shadow: 0 2px 8px rgba(53, 91, 245, 0.35);
+            border-color: var(--cbm-blue-strong);
+            box-shadow: 0 2px 8px var(--cbm-blue-glow);
         }
 
         .ach-fleet-row {
@@ -86,20 +74,20 @@
             border-radius: 999px;
             font-size: 0.75rem;
             font-weight: 700;
-            background: #17161B;
-            color: #FFFFFF;
-            border: 1px solid #17161B;
+            background: var(--cbm-primary);
+            color: var(--cbm-primary-text);
+            border: 1px solid var(--cbm-primary);
             cursor: pointer;
             transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s ease, background .18s ease;
         }
         :root:not(.cbm-light) .ach-inspect-btn {
-            background: #E3FF3B;
-            color: #17161B;
-            border-color: #E3FF3B;
+            background: var(--cbm-primary);
+            color: var(--cbm-primary-text);
+            border-color: var(--cbm-primary);
         }
         .ach-inspect-btn:hover {
             transform: translateY(-1px);
-            box-shadow: 0 6px 16px -4px rgba(23, 22, 27, 0.26);
+            box-shadow: 0 6px 16px -4px rgba(30, 34, 56, 0.28);
         }
         .ach-inspect-btn:hover .ach-inspect-arrow {
             transform: translateX(2px);
@@ -108,16 +96,16 @@
             width: 1.35rem;
             height: 1.35rem;
             border-radius: 999px;
-            background: #E3FF3B;
-            color: #17161B;
+            background: var(--cbm-lime);
+            color: var(--cbm-lime-text);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             transition: transform .18s cubic-bezier(.16, 1, .3, 1);
         }
         :root:not(.cbm-light) .ach-inspect-arrow {
-            background: #17161B;
-            color: #E3FF3B;
+            background: var(--cbm-lime);
+            color: var(--cbm-lime-text);
         }
 
         .ach-inspect-mini-btn {
@@ -136,14 +124,14 @@
             white-space: nowrap;
         }
         .ach-inspect-mini-btn:hover {
-            background: #17161B;
-            color: #FFFFFF;
-            border-color: #17161B;
+            background: var(--cbm-primary);
+            color: var(--cbm-primary-text);
+            border-color: var(--cbm-primary);
         }
         :root:not(.cbm-light) .ach-inspect-mini-btn:hover {
-            background: #FFFFFF;
-            color: #17161B;
-            border-color: #FFFFFF;
+            background: var(--cbm-primary);
+            color: var(--cbm-primary-text);
+            border-color: var(--cbm-primary);
         }
 
         .ach-photo-chip {
@@ -155,7 +143,7 @@
             font-size: 0.68rem;
             font-weight: 700;
             background: rgba(53, 91, 245, 0.12);
-            color: var(--cbm-blue, #3A4EFB);
+            color: var(--cbm-blue, #355BF5);
             border: 1px solid rgba(53, 91, 245, 0.28);
             cursor: pointer;
             transition: background-color .15s ease, transform .15s ease;
@@ -229,7 +217,7 @@
         }
         .ach-status-hold {
             background: rgba(239, 68, 68, 0.14);
-            color: #252943;
+            color: #b91c1c;
             border: 1px solid rgba(239, 68, 68, 0.32);
         }
         :root:not(.cbm-light) .ach-status-hold {
@@ -255,7 +243,7 @@
             display: inline-block;
         }
         .ach-row-open td:first-child {
-            box-shadow: inset 3px 0 0 #33A4FA;
+            box-shadow: inset 3px 0 0 #f59e0b;
         }
         .ach-person-list {
             display: flex;
@@ -342,13 +330,13 @@
             font-weight: 700;
         }
         .ach-traj-status.is-open {
-            color: #252943;
+            color: #b91c1c;
         }
         :root:not(.cbm-light) .ach-traj-status.is-open {
             color: #fbbf24;
         }
         .ach-traj-status.is-closed {
-            color: #3A4EFB;
+            color: #10b981;
         }
         .ach-traj-tech {
             font-size: 0.65rem;
@@ -407,7 +395,7 @@
         }
         .ach-zone-btn .ach-z-badge {
             background: rgba(245, 158, 11, 0.22);
-            color: #252943;
+            color: #b91c1c;
             font-size: 0.65rem;
             padding: 0.05rem 0.35rem;
             border-radius: 999px;
@@ -628,8 +616,8 @@
             border-color: var(--cbm-blue);
         }
         .ach-door-node.has-open {
-            border-color: #33A4FA;
-            color: #252943;
+            border-color: #f59e0b;
+            color: #b91c1c;
             background: rgba(245, 158, 11, 0.18);
         }
 
@@ -656,8 +644,8 @@
             border-color: var(--cbm-blue);
         }
         .ach-comp-box.has-open {
-            border-color: #33A4FA;
-            color: #252943;
+            border-color: #f59e0b;
+            color: #b91c1c;
             background: rgba(245, 158, 11, 0.12);
         }
         :root:not(.cbm-light) .ach-comp-box.has-open {
@@ -710,13 +698,13 @@
         }
         .ach-seat-btn.ach-seat-open {
             background: rgba(245, 158, 11, 0.2);
-            border-color: #33A4FA;
+            border-color: #f59e0b;
             color: #b45309;
             box-shadow: 0 0 6px rgba(245, 158, 11, 0.45);
         }
         :root:not(.cbm-light) .ach-seat-btn.ach-seat-open {
             color: #fbbf24;
-            border-color: #33A4FA;
+            border-color: #f59e0b;
             background: rgba(245, 158, 11, 0.28);
         }
         .ach-seat-btn.ach-seat-closed {
@@ -742,7 +730,7 @@
             width: 7px;
             height: 7px;
             border-radius: 999px;
-            background: #252943;
+            background: #ef4444;
             animation: ach-pulse 1.6s infinite;
         }
         @keyframes ach-pulse {
@@ -758,7 +746,7 @@
             align-items: center;
             justify-content: center;
             font-size: 0.55rem;
-            color: #252943;
+            color: #b91c1c;
             font-weight: 900;
             border-left: 1px dotted rgba(239, 68, 68, 0.4);
             border-right: 1px dotted rgba(239, 68, 68, 0.4);
@@ -821,7 +809,7 @@
             box-shadow: 0 0 10px rgba(53, 91, 245, 0.25);
         }
         .ach-window-strip.has-open {
-            border-color: #33A4FA;
+            border-color: #f59e0b;
             background: rgba(245, 158, 11, 0.12);
         }
         .ach-light-label {
@@ -839,7 +827,7 @@
             color: var(--cbm-blue);
         }
         .ach-window-strip.has-open .ach-light-label svg {
-            color: #252943;
+            color: #b91c1c;
         }
         .ach-window-dots {
             display: flex;
@@ -857,12 +845,12 @@
             display: inline-block;
         }
         .ach-window-strip.has-open .ach-wdot {
-            background: #33A4FA;
+            background: #f59e0b;
         }
         .ach-light-status {
             font-size: 0.65rem;
             font-weight: 800;
-            color: #3A4EFB;
+            color: #10b981;
             padding: 0.1rem 0.4rem;
             border-radius: 4px;
             background: rgba(16, 185, 129, 0.1);
@@ -900,8 +888,8 @@
         }
         .ach-ceiling-badge.has-open {
             background: rgba(245, 158, 11, 0.15);
-            color: #252943;
-            border-color: #33A4FA;
+            color: #b91c1c;
+            border-color: #f59e0b;
             border-style: solid;
         }
 
@@ -950,13 +938,13 @@
             color: #fff;
         }
         .ach-curtain-divider.has-open {
-            border-color: #33A4FA;
+            border-color: #f59e0b;
             background: rgba(245, 158, 11, 0.2);
         }
         .ach-curtain-icon svg {
             width: 0.9rem;
             height: 0.9rem;
-            color: #252943;
+            color: #b91c1c;
         }
         .ach-curtain-text {
             writing-mode: vertical-rl;
@@ -995,8 +983,8 @@
             border-color: var(--cbm-blue);
         }
         .ach-equip-badge.has-open {
-            border-color: #33A4FA;
-            color: #252943;
+            border-color: #f59e0b;
+            color: #b91c1c;
             background: rgba(245, 158, 11, 0.14);
         }
 
@@ -1048,7 +1036,7 @@
         .ach-prop-line {
             font-size: 0.52rem;
             font-weight: 800;
-            color: #252943;
+            color: #b91c1c;
             background: rgba(239, 68, 68, 0.1);
             border: 1px dashed rgba(239, 68, 68, 0.4);
             padding: 0.12rem 0.35rem;
@@ -1081,8 +1069,8 @@
             justify-content: space-between;
             padding: 0 0.25rem;
             margin: 0 0.2rem;
-            border-left: 1.5px dashed #33A4FA;
-            border-right: 1.5px dashed #33A4FA;
+            border-left: 1.5px dashed #f59e0b;
+            border-right: 1.5px dashed #f59e0b;
             background: rgba(245, 158, 11, 0.06);
             border-radius: 4px;
         }
@@ -1090,7 +1078,7 @@
             font-size: 0.52rem;
             font-weight: 900;
             letter-spacing: 0.04em;
-            color: #252943;
+            color: #b91c1c;
             padding: 0.1rem 0.25rem;
             border-radius: 3px;
             background: rgba(245, 158, 11, 0.18);
@@ -1159,7 +1147,7 @@
         }
         .ach-ext-node.has-open {
             background: rgba(245, 158, 11, 0.16);
-            border-color: #33A4FA;
+            border-color: #f59e0b;
             color: #b45309;
         }
         :root:not(.cbm-light) .ach-ext-node.has-open {
@@ -1358,7 +1346,7 @@
                         <button
                             type="button"
                             wire:click="toggleForeignInRegion"
-                            style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.34rem 0.72rem;border-radius:999px;font-size:0.73rem;font-weight:700;cursor:pointer;border:1px solid {{ $includeForeignInRegion ? '#252943' : 'rgba(245,158,11,.45)' }};background:{{ $includeForeignInRegion ? 'rgba(245,158,11,.2)' : 'rgba(245,158,11,.08)' }};color:#252943;"
+                            style="display:inline-flex;align-items:center;gap:0.4rem;padding:0.34rem 0.72rem;border-radius:999px;font-size:0.73rem;font-weight:700;cursor:pointer;border:1px solid {{ $includeForeignInRegion ? '#d97706' : 'rgba(245,158,11,.45)' }};background:{{ $includeForeignInRegion ? 'rgba(245,158,11,.2)' : 'rgba(245,158,11,.08)' }};color:#d97706;"
                         >
                             <span>Pesawat asing dikerjakan di {{ $activeRegionName }} ({{ count($foreignRegsInRegion) }})</span>
                             @if($includeForeignInRegion)
@@ -1456,10 +1444,10 @@
                                 $showCountryBadge = $activeRegion === 'ALL' || $isCrossRegionSearch || ($ac->worked_in_region ?? false) || ($ac->country_code !== $activeRegion);
                                 $cond = $fleetConditionMap[\App\Services\Ict\IctFindingMatcher::normalizeRegistration($reg)] ?? null;
                                 $condColor = $cond ? match ($cond['grade']) {
-                                    'A' => '#3A4EFB',
+                                    'A' => '#10b981',
                                     'B' => '#0284c7',
-                                    'C' => '#252943',
-                                    default => '#252943',
+                                    'C' => '#d97706',
+                                    default => '#ef4444',
                                 } : '#64748b';
                             @endphp
                             <tr wire:key="ac-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-row">
@@ -1480,7 +1468,7 @@
                                                 </span>
                                             @endif
                                             @if(($ac->worked_in_region ?? false) && $ac->country_code !== $activeRegion)
-                                                <span style="font-size:0.6rem;font-weight:700;padding:0.06rem 0.36rem;border-radius:999px;background:rgba(245,158,11,.15);color:#252943;border:1px solid rgba(245,158,11,.35);">
+                                                <span style="font-size:0.6rem;font-weight:700;padding:0.06rem 0.36rem;border-radius:999px;background:rgba(245,158,11,.15);color:#d97706;border:1px solid rgba(245,158,11,.35);">
                                                     Dikerjakan di {{ $activeRegionName }}
                                                 </span>
                                             @endif
@@ -1583,10 +1571,10 @@
                         $showCountryBadgeM = $activeRegion === 'ALL' || $isCrossRegionSearch || ($ac->worked_in_region ?? false) || ($ac->country_code !== $activeRegion);
                         $cond = $fleetConditionMap[\App\Services\Ict\IctFindingMatcher::normalizeRegistration($reg)] ?? null;
                         $condColor = $cond ? match ($cond['grade']) {
-                            'A' => '#3A4EFB',
+                            'A' => '#10b981',
                             'B' => '#0284c7',
-                            'C' => '#252943',
-                            default => '#252943',
+                            'C' => '#d97706',
+                            default => '#ef4444',
                         } : '#64748b';
                     @endphp
                     <div wire:key="ac-card-{{ $reg }}" wire:click="inspectAircraft('{{ $reg }}')" class="ach-fleet-card">
@@ -1879,10 +1867,10 @@
                         @php
                             $acCondPill = $acCondition['aircraft'];
                             $acCondPillColor = match ($acCondPill['grade']) {
-                                'A' => '#3A4EFB',
+                                'A' => '#10b981',
                                 'B' => '#0284c7',
-                                'C' => '#252943',
-                                default => '#252943',
+                                'C' => '#d97706',
+                                default => '#ef4444',
                             };
                         @endphp
                         <span
@@ -1939,7 +1927,7 @@
                         <button
                             type="button"
                             @click="viewMode = 'all'"
-                            :style="{ background: viewMode === 'all' ? 'var(--cbm-blue, #3A4EFB)' : 'transparent', color: viewMode === 'all' ? '#fff' : 'var(--cbm-text-muted)' }"
+                            :style="{ background: viewMode === 'all' ? 'var(--cbm-blue, #355BF5)' : 'transparent', color: viewMode === 'all' ? '#fff' : 'var(--cbm-text-muted)' }"
                             style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease;"
                         >
                             Blueprint + Tabel
@@ -1947,7 +1935,7 @@
                         <button
                             type="button"
                             @click="viewMode = 'blueprint'"
-                            :style="{ background: viewMode === 'blueprint' ? 'var(--cbm-blue, #3A4EFB)' : 'transparent', color: viewMode === 'blueprint' ? '#fff' : 'var(--cbm-text-muted)' }"
+                            :style="{ background: viewMode === 'blueprint' ? 'var(--cbm-blue, #355BF5)' : 'transparent', color: viewMode === 'blueprint' ? '#fff' : 'var(--cbm-text-muted)' }"
                             style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease;"
                         >
                             Peta Kabin, Karpet &amp; Eksterior
@@ -1955,7 +1943,7 @@
                         <button
                             type="button"
                             @click="viewMode = 'table'"
-                            :style="{ background: viewMode === 'table' ? 'var(--cbm-blue, #3A4EFB)' : 'transparent', color: viewMode === 'table' ? '#fff' : 'var(--cbm-text-muted)' }"
+                            :style="{ background: viewMode === 'table' ? 'var(--cbm-blue, #355BF5)' : 'transparent', color: viewMode === 'table' ? '#fff' : 'var(--cbm-text-muted)' }"
                             style="border: none; border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all .16s ease;"
                         >
                             Tabel Log
@@ -2056,10 +2044,10 @@
                 $acCondPeriod = $acCondition['period'];
                 $acCondItems = $acCondition['active_items'] ?? [];
                 $acCondColor = match ($acCondRow['grade']) {
-                    'A' => '#3A4EFB',
+                    'A' => '#10b981',
                     'B' => '#0284c7',
-                    'C' => '#252943',
-                    default => '#252943',
+                    'C' => '#d97706',
+                    default => '#ef4444',
                 };
                 $acCondDash = 213.6;
                 $acCondOffset = $acCondDash - ($acCondDash * min(100, max(0, (float) $acCondRow['final_score'])) / 100);
@@ -2167,7 +2155,7 @@
                 </div>
 
                 @if(count($acCondItems) > 0)
-                    <div style="margin-top: 0.7rem; padding-top: 0.55rem; border-top: 1px solid var(--cbm-card-border); font-size: 0.73rem; color: #33A4FA; font-weight: 700;">
+                    <div style="margin-top: 0.7rem; padding-top: 0.55rem; border-top: 1px solid var(--cbm-card-border); font-size: 0.73rem; color: #f59e0b; font-weight: 700;">
                         {{ count($acCondItems) }} item Open/Overdue (-{{ number_format((float) $acCondRow['total_penalty'], 1) }}% &middot; {{ $acCondRow['overdue_total'] }} overdue)
                     </div>
                 @endif
@@ -2179,7 +2167,7 @@
             {{-- Card 1: Open Items --}}
             <div wire:click="setDetailTab('open')" role="button" tabindex="0" class="ach-kpi-card {{ $activeTab === 'open' ? 'is-active-open' : '' }}">
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-                    <span style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: {{ $detailStats['open'] > 0 ? '#252943' : '#3A4EFB' }};">
+                    <span style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: {{ $detailStats['open'] > 0 ? '#d97706' : '#10b981' }};">
                         Open Items
                     </span>
                     <span class="ach-status-pill {{ $detailStats['open'] > 0 ? 'ach-status-open' : 'ach-status-closed' }}">
@@ -2190,7 +2178,7 @@
                         @endif
                     </span>
                 </div>
-                <div style="font-size: 2rem; font-weight: 800; color: {{ $detailStats['open'] > 0 ? '#252943' : 'var(--cbm-text)' }}; margin-top: 0.35rem; line-height: 1.1;">
+                <div style="font-size: 2rem; font-weight: 800; color: {{ $detailStats['open'] > 0 ? '#d97706' : 'var(--cbm-text)' }}; margin-top: 0.35rem; line-height: 1.1;">
                     {{ number_format($detailStats['open']) }}
                     <span style="font-size: 0.82rem; font-weight: 600; color: var(--cbm-text-muted);">Item</span>
                 </div>
@@ -2213,7 +2201,7 @@
             {{-- Card 2: Closed Items --}}
             <div wire:click="setDetailTab('closed')" role="button" tabindex="0" class="ach-kpi-card {{ $activeTab === 'closed' ? 'is-active-closed' : '' }}">
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
-                    <span style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #3A4EFB;">
+                    <span style="font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #10b981;">
                         Closed Items
                     </span>
                     <span style="font-size: 0.7rem; font-weight: 700; color: var(--cbm-text-muted);">
@@ -2267,7 +2255,7 @@
                             <button
                                 type="button"
                                 wire:click.stop="$set('detailStation', '')"
-                                style="font-size: 0.68rem; font-weight: 700; color: #252943; background: transparent; border: none; cursor: pointer; text-decoration: underline;"
+                                style="font-size: 0.68rem; font-weight: 700; color: #ef4444; background: transparent; border: none; cursor: pointer; text-decoration: underline;"
                             >
                                 Reset Station
                             </button>
@@ -2355,7 +2343,7 @@
                     <button
                         type="button"
                         @click="blueprintTab = 'both'"
-                        :style="{ background: blueprintTab === 'both' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'both' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'both' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'both' ? '800' : '700' }"
+                        :style="{ background: blueprintTab === 'both' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'both' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'both' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'both' ? '800' : '700' }"
                         style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
                     >
                         Semua Denah
@@ -2363,7 +2351,7 @@
                     <button
                         type="button"
                         @click="blueprintTab = 'interior'"
-                        :style="{ background: blueprintTab === 'interior' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'interior' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'interior' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'interior' ? '800' : '700' }"
+                        :style="{ background: blueprintTab === 'interior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'interior' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'interior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'interior' ? '800' : '700' }"
                         style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
                     >
                         Denah Kabin — LOPA
@@ -2371,7 +2359,7 @@
                     <button
                         type="button"
                         @click="blueprintTab = 'carpet'"
-                        :style="{ background: blueprintTab === 'carpet' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'carpet' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'carpet' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'carpet' ? '800' : '700' }"
+                        :style="{ background: blueprintTab === 'carpet' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'carpet' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'carpet' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'carpet' ? '800' : '700' }"
                         style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
                     >
                         Denah Karpet ({{ count($carpetLayout['panels'] ?? []) }} Panel)
@@ -2379,7 +2367,7 @@
                     <button
                         type="button"
                         @click="blueprintTab = 'exterior'"
-                        :style="{ background: blueprintTab === 'exterior' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'exterior' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'exterior' ? 'var(--cbm-blue,#3A4EFB)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'exterior' ? '800' : '700' }"
+                        :style="{ background: blueprintTab === 'exterior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-bg-subtle)', color: blueprintTab === 'exterior' ? '#fff' : 'var(--cbm-text)', borderColor: blueprintTab === 'exterior' ? 'var(--cbm-blue,#355BF5)' : 'var(--cbm-card-border)', fontWeight: blueprintTab === 'exterior' ? '800' : '700' }"
                         style="padding:.4rem .9rem; border-radius:999px; border:1px solid var(--cbm-card-border); font-size:.76rem; cursor:pointer; transition:all .15s ease;"
                     >
                         Denah Eksterior (360&deg;)
@@ -2427,11 +2415,11 @@
                             <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); display: inline-block;"></span>
                             Normal
                         </span>
-                        <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #252943;">
-                            <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid #33A4FA; background: rgba(245, 158, 11, 0.25); display: inline-block;"></span>
+                        <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #d97706;">
+                            <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid #f59e0b; background: rgba(245, 158, 11, 0.25); display: inline-block;"></span>
                             Defect Open
                         </span>
-                        <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #3A4EFB;">
+                        <span style="display: inline-flex; align-items: center; gap: 0.3rem; color: #10b981;">
                             <span style="width: 10px; height: 10px; border-radius: 2px; border: 1px solid rgba(16, 185, 129, 0.6); background: rgba(16, 185, 129, 0.15); display: inline-block;"></span>
                             Closed
                         </span>
@@ -2537,7 +2525,7 @@
                         <button
                             type="button"
                             @click="clearPicked()"
-                            style="font-size: 0.72rem; font-weight: 700; color: #252943; background: transparent; border: none; cursor: pointer; text-decoration: underline; margin-left: 0.35rem;"
+                            style="font-size: 0.72rem; font-weight: 700; color: #ef4444; background: transparent; border: none; cursor: pointer; text-decoration: underline; margin-left: 0.35rem;"
                         >
                             Reset Filter Denah
                         </button>
@@ -2584,7 +2572,7 @@
                                 @endfor
                             </div>
                             @if(($cabinComponentMap['window_light_rh']['open'] ?? 0) > 0)
-                                <span class="ach-z-badge" style="background: rgba(245, 158, 11, 0.25); color: #252943; font-weight: 800; font-size: 0.65rem;">
+                                <span class="ach-z-badge" style="background: rgba(245, 158, 11, 0.25); color: #d97706; font-weight: 800; font-size: 0.65rem;">
                                     {{ $cabinComponentMap['window_light_rh']['open'] }} Open
                                 </span>
                             @else
@@ -2612,7 +2600,7 @@
                                 </span>
                                 <span style="font-size: 0.5rem; font-weight: 800; color: var(--cbm-text-muted);">CAPT — LH</span>
                                 @if(($cabinZoneStats['cockpit']['open'] ?? 0) > 0)
-                                    <span class="ach-dot-live" style="background: #252943; width: 8px; height: 8px;"></span>
+                                    <span class="ach-dot-live" style="background: #ef4444; width: 8px; height: 8px;"></span>
                                 @endif
                             </div>
 
@@ -3388,7 +3376,7 @@
                                 @endfor
                             </div>
                             @if(($cabinComponentMap['window_light_lh']['open'] ?? 0) > 0)
-                                <span class="ach-z-badge" style="background: rgba(245, 158, 11, 0.25); color: #252943; font-weight: 800; font-size: 0.65rem;">
+                                <span class="ach-z-badge" style="background: rgba(245, 158, 11, 0.25); color: #d97706; font-weight: 800; font-size: 0.65rem;">
                                     {{ $cabinComponentMap['window_light_lh']['open'] }} Open
                                 </span>
                             @else
@@ -3468,12 +3456,12 @@
                             <div>
                                 <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: var(--cbm-text-muted); letter-spacing: 0.05em;">Status &amp; Station</div>
                                 @if($mIsOpen)
-                                    <div style="font-size: 0.82rem; font-weight: 800; color: #252943; margin-top: 0.15rem;">
+                                    <div style="font-size: 0.82rem; font-weight: 800; color: #d97706; margin-top: 0.15rem;">
                                         Found at {{ $activeJob['found_station'] ?? $activeJob['station'] }}
                                     </div>
-                                    <div style="font-size: 0.7rem; color: #252943;">Pending Rectification</div>
+                                    <div style="font-size: 0.7rem; color: #d97706;">Pending Rectification</div>
                                 @else
-                                    <div style="font-size: 0.82rem; font-weight: 800; color: #3A4EFB; margin-top: 0.15rem;">
+                                    <div style="font-size: 0.82rem; font-weight: 800; color: #10b981; margin-top: 0.15rem;">
                                         Solved at {{ $activeJob['resolved_station'] ?? $activeJob['station'] }}
                                     </div>
                                     <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Closed on {{ $activeJob['date_display'] }}</div>
@@ -3495,8 +3483,8 @@
                             </div>
                             @if(!empty($activeJob['due_date']))
                                 <div>
-                                    <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: #33A4FA; letter-spacing: 0.05em;">Due Date</div>
-                                    <div style="font-size: 0.82rem; font-weight: 800; color: #33A4FA; margin-top: 0.15rem;">{{ $activeJob['due_date'] }}</div>
+                                    <div style="font-size: 0.68rem; font-weight: 700; text-transform: uppercase; color: #f59e0b; letter-spacing: 0.05em;">Due Date</div>
+                                    <div style="font-size: 0.82rem; font-weight: 800; color: #f59e0b; margin-top: 0.15rem;">{{ $activeJob['due_date'] }}</div>
                                 </div>
                             @endif
                         </div>

@@ -34,7 +34,7 @@
             display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.48rem 0.95rem;
             font-size: 0.8rem; font-weight: 800; border: none; cursor: pointer; background: transparent; color: var(--cbm-text-muted);
         }
-        .sa-mode-pill.is-active-aircraft { background: #3A4EFB; color: #ffffff; }
+        .sa-mode-pill.is-active-aircraft { background: #059669; color: #ffffff; }
         .sa-mode-pill.is-active-room { background: #2563eb; color: #ffffff; }
         .sa-form-pad { padding: 1.25rem; }
         .sa-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.9rem; }
@@ -73,8 +73,8 @@
             padding: 0.85rem 1rem; border-radius: 0.75rem; border: 1.5px solid var(--cbm-card-border);
             background: var(--cbm-card-bg); color: var(--cbm-text); text-align: left; cursor: pointer;
         }
-        .sa-room-cond-btn.is-passed { border-color: #3A4EFB; background: rgba(16,185,129,0.12); }
-        .sa-room-cond-btn.is-finding { border-color: #252943; background: rgba(239,68,68,0.10); }
+        .sa-room-cond-btn.is-passed { border-color: #10b981; background: rgba(16,185,129,0.12); }
+        .sa-room-cond-btn.is-finding { border-color: #ef4444; background: rgba(239,68,68,0.10); }
 
         @media (max-width: 1023px) {
             .sa-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
@@ -163,7 +163,7 @@
 
     {{-- Flash Message Notification --}}
     @if(session()->has('message'))
-    <div style="margin-bottom:1.15rem; padding:0.85rem 1.15rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
+    <div style="margin-bottom:1.15rem; padding:0.85rem 1.15rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between; gap:0.75rem;">
         <div style="display:flex; align-items:center; gap:0.6rem;">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
             <span>{{ session('message') }}</span>
@@ -343,7 +343,9 @@
                     style="display:inline-flex; align-items:center; gap:0.45rem; cursor:pointer; white-space:nowrap;">
                 <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg>
                 <span>Summary Matrix</span>
-                <span class="cbm-tab-count">{{ number_format((int) ($summaryMatrix['grand_total'] ?? 0)) }}</span>
+                @if($activeTab === 'summary')
+                    <span class="cbm-tab-count">{{ number_format((int) ($summaryMatrix['grand_total'] ?? 0)) }}</span>
+                @endif
             </button>
 
             <button type="button"
@@ -541,7 +543,7 @@
                                     <span style="color:var(--cbm-text-muted); font-size:0.78rem;">0</span>
                                     @endif
                                 </td>
-                                <td style="text-align:center; font-weight:800; color: {{ $isRoom ? 'var(--cbm-text-muted)' : ($a->score >= 90 ? '#3A4EFB' : ($a->score >= 75 ? '#33A4FA' : '#252943')) }};">
+                                <td style="text-align:center; font-weight:800; color: {{ $isRoom ? 'var(--cbm-text-muted)' : ($a->score >= 90 ? '#10b981' : ($a->score >= 75 ? '#f59e0b' : '#ef4444')) }};">
                                     {{ $isRoom ? '-' : number_format($a->score, 2).'%' }}
                                 </td>
                                 <td>
@@ -550,7 +552,7 @@
                                     @elseif($a->status === 'Resolved')
                                         <span class="mod-badge-closed" style="background:rgba(59,130,246,0.15); color:#3b82f6; border-color:rgba(59,130,246,0.3);"><span class="mod-badge-dot" style="background:#3b82f6;"></span>Resolved</span>
                                     @else
-                                        <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#252943; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#252943;"></span>Defect Found</span>
+                                        <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#ef4444; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#ef4444;"></span>Defect Found</span>
                                     @endif
                                 </td>
                                 <td style="text-align:center;">
@@ -566,7 +568,7 @@
                                                 wire:click="deleteAudit({{ $a->id }})"
                                                 wire:confirm="Delete Self Audit #{{ $a->no_rec }}?"
                                                 title="Delete Audit"
-                                                style="padding:0.35rem 0.5rem; font-size:0.78rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#252943; cursor:pointer;">
+                                                style="padding:0.35rem 0.5rem; font-size:0.78rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#ef4444; cursor:pointer;">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
                                         </button>
                                     </div>
@@ -617,7 +619,7 @@
                         </x-slot:subtitle>
 
                         <x-slot:badge>
-                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $a->status === 'Passed' ? 'rgba(16,185,129,0.16)' : ($a->status === 'Resolved' ? 'rgba(59,130,246,0.16)' : 'rgba(239,68,68,0.16)') }}; color:{{ $a->status === 'Passed' ? '#3A4EFB' : ($a->status === 'Resolved' ? '#3b82f6' : '#252943') }};">
+                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $a->status === 'Passed' ? 'rgba(16,185,129,0.16)' : ($a->status === 'Resolved' ? 'rgba(59,130,246,0.16)' : 'rgba(239,68,68,0.16)') }}; color:{{ $a->status === 'Passed' ? '#10b981' : ($a->status === 'Resolved' ? '#3b82f6' : '#ef4444') }};">
                                 {{ $a->status }}
                             </span>
                         </x-slot:badge>
@@ -660,7 +662,7 @@
                             <button type="button" wire:click="openDetail({{ $a->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.45rem 0.75rem; font-size:0.78rem;">
                                 View Detail
                             </button>
-                            <button type="button" wire:click="deleteAudit({{ $a->id }})" wire:confirm="Delete Self Audit #{{ $a->no_rec }}?" class="mod-btn-outline" style="padding:0.45rem 0.75rem; font-size:0.78rem; color:#252943; border-color:rgba(239,68,68,0.35);">
+                            <button type="button" wire:click="deleteAudit({{ $a->id }})" wire:confirm="Delete Self Audit #{{ $a->no_rec }}?" class="mod-btn-outline" style="padding:0.45rem 0.75rem; font-size:0.78rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
                                 Delete
                             </button>
                         </x-slot:actions>
@@ -774,7 +776,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
                 <div style="display:flex; flex-wrap:wrap; align-items:center; gap:0.85rem; font-size:0.82rem; color:var(--cbm-text-muted);">
                     <span>Periode: <strong style="color:var(--cbm-text);">{{ \Carbon\Carbon::parse($stationMonitor['date_from'])->format('d M Y') }}@if($stationMonitor['date_from'] !== $stationMonitor['date_to']) &ndash; {{ \Carbon\Carbon::parse($stationMonitor['date_to'])->format('d M Y') }}@endif</strong></span>
-                    <span>Kepatuhan: <strong style="color:{{ $monSummary['compliance_pct'] >= 80 ? '#3A4EFB' : '#252943' }};">{{ $monSummary['reported_slots'] }}/{{ $monSummary['total_slots'] }} &bull; {{ number_format($monSummary['compliance_pct'], 1) }}%</strong></span>
+                    <span>Kepatuhan: <strong style="color:{{ $monSummary['compliance_pct'] >= 80 ? '#10b981' : '#ef4444' }};">{{ $monSummary['reported_slots'] }}/{{ $monSummary['total_slots'] }} &bull; {{ number_format($monSummary['compliance_pct'], 1) }}%</strong></span>
                     <span>STA Aktif: <strong style="color:var(--cbm-text);">{{ $monSummary['total_stations'] }}</strong></span>
                 </div>
 
@@ -782,12 +784,12 @@
                     <button type="button" wire:click="setMonitorStatusFilter('all')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; {{ $monitorStatusFilter === 'all' ? 'border-color:var(--cbm-blue); color:var(--cbm-blue);' : '' }}">
                         Semua ({{ $monSummary['total_stations'] }})
                     </button>
-                    <button type="button" wire:click="setMonitorStatusFilter('reported')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; display:inline-flex; align-items:center; gap:0.35rem; {{ $monitorStatusFilter === 'reported' ? 'border-color:#3A4EFB; color:#3A4EFB; background:rgba(16,185,129,0.1);' : '' }}">
-                        <span style="width:0.55rem; height:0.55rem; border-radius:999px; background:#3A4EFB; display:inline-block;"></span>
+                    <button type="button" wire:click="setMonitorStatusFilter('reported')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; display:inline-flex; align-items:center; gap:0.35rem; {{ $monitorStatusFilter === 'reported' ? 'border-color:#10b981; color:#10b981; background:rgba(16,185,129,0.1);' : '' }}">
+                        <span style="width:0.55rem; height:0.55rem; border-radius:999px; background:#10b981; display:inline-block;"></span>
                         Sudah Audit ({{ $monSummary['stations_with_data'] }})
                     </button>
-                    <button type="button" wire:click="setMonitorStatusFilter('missing')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; display:inline-flex; align-items:center; gap:0.35rem; {{ $monitorStatusFilter === 'missing' ? 'border-color:#252943; color:#252943; background:rgba(239,68,68,0.1);' : '' }}">
-                        <span style="width:0.55rem; height:0.55rem; border-radius:999px; background:#252943; display:inline-block;"></span>
+                    <button type="button" wire:click="setMonitorStatusFilter('missing')" class="mod-btn-outline" style="padding:0.32rem 0.65rem; font-size:0.74rem; display:inline-flex; align-items:center; gap:0.35rem; {{ $monitorStatusFilter === 'missing' ? 'border-color:#ef4444; color:#ef4444; background:rgba(239,68,68,0.1);' : '' }}">
+                        <span style="width:0.55rem; height:0.55rem; border-radius:999px; background:#ef4444; display:inline-block;"></span>
                         Belum Audit ({{ $monSummary['stations_with_missing'] }})
                     </button>
                 </div>
@@ -804,11 +806,11 @@
                         @php
                             $dayCell = $staRow['days'][$monSingleDate] ?? ['count' => 0, 'findings' => 0, 'has_data' => false];
                             $isGreen = ! empty($dayCell['has_data']);
-                            $dotColor = $isGreen ? '#3A4EFB' : '#252943';
+                            $dotColor = $isGreen ? '#10b981' : '#ef4444';
                             $bgStyle = $isGreen
                                 ? 'background:rgba(16,185,129,0.10); border:1px solid rgba(16,185,129,0.38);'
                                 : 'background:rgba(239,68,68,0.09); border:1px solid rgba(239,68,68,0.34);';
-                            $textColor = $isGreen ? '#3A4EFB' : '#252943';
+                            $textColor = $isGreen ? '#10b981' : '#ef4444';
                         @endphp
                         <button type="button"
                                 wire:key="sa-mon-chip-{{ $staRow['code'] }}-{{ $monSingleDate }}"
@@ -876,7 +878,7 @@
                                                         title="{{ $staRow['code'] }} pada {{ $dCol['short'] }}: {{ $cell['count'] }} audit"
                                                         data-cell="{{ $staRow['code'] }}-{{ $ds }}"
                                                         data-cell-status="green"
-                                                        style="width:100%; min-width:44px; padding:0.28rem 0.35rem; border-radius:6px; border:1px solid rgba(16,185,129,0.38); background:rgba(16,185,129,0.12); color:#3A4EFB; font-weight:800; font-size:0.74rem; cursor:pointer;">
+                                                        style="width:100%; min-width:44px; padding:0.28rem 0.35rem; border-radius:6px; border:1px solid rgba(16,185,129,0.38); background:rgba(16,185,129,0.12); color:#10b981; font-weight:800; font-size:0.74rem; cursor:pointer;">
                                                     &#10003; {{ $cell['count'] }}
                                                 </button>
                                             @else
@@ -885,15 +887,15 @@
                                                         title="Belum self audit di {{ $staRow['code'] }} pada {{ $dCol['short'] }}"
                                                         data-cell="{{ $staRow['code'] }}-{{ $ds }}"
                                                         data-cell-status="red"
-                                                        style="width:100%; min-width:44px; padding:0.28rem 0.35rem; border-radius:6px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.12); color:#252943; font-weight:900; font-size:0.8rem; cursor:pointer;">
+                                                        style="width:100%; min-width:44px; padding:0.28rem 0.35rem; border-radius:6px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.12); color:#ef4444; font-weight:900; font-size:0.8rem; cursor:pointer;">
                                                     &#10005;
                                                 </button>
                                             @endif
                                         </td>
                                     @endforeach
                                     <td style="text-align:center; font-weight:700; color:var(--cbm-text);">{{ $staRow['reported_days'] }}</td>
-                                    <td style="text-align:center; font-weight:700; color:{{ $staRow['missing_days'] > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">{{ $staRow['missing_days'] }}</td>
-                                    <td style="text-align:center; font-weight:800; color:{{ $staRow['compliance_pct'] >= 100 ? '#3A4EFB' : ($staRow['compliance_pct'] >= 50 ? 'var(--cbm-text)' : '#252943') }};">{{ number_format($staRow['compliance_pct'], 0) }}%</td>
+                                    <td style="text-align:center; font-weight:700; color:{{ $staRow['missing_days'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $staRow['missing_days'] }}</td>
+                                    <td style="text-align:center; font-weight:800; color:{{ $staRow['compliance_pct'] >= 100 ? '#10b981' : ($staRow['compliance_pct'] >= 50 ? 'var(--cbm-text)' : '#ef4444') }};">{{ number_format($staRow['compliance_pct'], 0) }}%</td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -901,12 +903,12 @@
                             <tr>
                                 <td style="background:var(--cbm-bg-subtle); font-weight:800; color:var(--cbm-text);">TERISI / STA</td>
                                 @foreach($monDates as $dCol)
-                                    <td style="text-align:center; font-weight:800; color:{{ $dCol['missing_count'] === 0 ? '#3A4EFB' : 'var(--cbm-text)' }}; white-space:nowrap;">
+                                    <td style="text-align:center; font-weight:800; color:{{ $dCol['missing_count'] === 0 ? '#10b981' : 'var(--cbm-text)' }}; white-space:nowrap;">
                                         {{ $dCol['reported_count'] }}/{{ $monSummary['total_stations'] }}
                                     </td>
                                 @endforeach
                                 <td style="text-align:center; font-weight:800;">{{ $monSummary['reported_slots'] }}</td>
-                                <td style="text-align:center; font-weight:800; color:{{ $monSummary['missing_slots'] > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">{{ $monSummary['missing_slots'] }}</td>
+                                <td style="text-align:center; font-weight:800; color:{{ $monSummary['missing_slots'] > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $monSummary['missing_slots'] }}</td>
                                 <td style="text-align:center; font-weight:800;">{{ number_format($monSummary['compliance_pct'], 0) }}%</td>
                             </tr>
                         </tfoot>
@@ -928,13 +930,13 @@
                                     @foreach($dCol['missing_stations'] as $missSta)
                                         <button type="button"
                                                 wire:click="startAuditForStationDate('{{ $missSta }}', '{{ $dCol['date'] }}')"
-                                                style="padding:0.12rem 0.5rem; border-radius:5px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.12); color:#252943; font-weight:800; font-size:0.72rem; cursor:pointer;">
+                                                style="padding:0.12rem 0.5rem; border-radius:5px; border:1px solid rgba(239,68,68,0.35); background:rgba(239,68,68,0.12); color:#ef4444; font-weight:800; font-size:0.72rem; cursor:pointer;">
                                             &#10005; {{ $missSta }}
                                         </button>
                                     @endforeach
                                 </div>
                             @else
-                                <span style="color:#3A4EFB; font-weight:700;">&#10003; Semua STA sudah self audit</span>
+                                <span style="color:#10b981; font-weight:700;">&#10003; Semua STA sudah self audit</span>
                             @endif
                         </div>
                     @endforeach
@@ -1042,7 +1044,7 @@
                             <tr wire:key="defect-log-{{ $def->id }}">
                                 <td>{{ $defectFindings->firstItem() + $index }}</td>
                                 <td>{{ $sa?->no_rec ?? '-' }}</td>
-                                <td style="font-weight: 800; color: #33A4FA; white-space:nowrap;">{{ $def->no_finding }}</td>
+                                <td style="font-weight: 800; color: #f59e0b; white-space:nowrap;">{{ $def->no_finding }}</td>
                                 <td style="white-space:nowrap;">{{ $sa?->periode ?: '-' }}</td>
                                 <td style="white-space:nowrap;">{{ $sa?->plan_date?->format('d M Y') ?? '-' }}</td>
                                 <td>{{ $sa?->provider ?? '-' }}</td>
@@ -1090,7 +1092,7 @@
                                         @if($def->closed_photo_path)
                                         <button type="button"
                                                 wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
-                                                style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.18rem 0.4rem; cursor:pointer; color:#3A4EFB; display:inline-flex; align-items:center; gap:0.3rem; font-size:0.7rem; font-weight:700;">
+                                                style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.18rem 0.4rem; cursor:pointer; color:#10b981; display:inline-flex; align-items:center; gap:0.3rem; font-size:0.7rem; font-weight:700;">
                                             <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
                                                  alt="{{ $def->no_finding }}"
                                                  loading="lazy"
@@ -1161,7 +1163,7 @@
                         <x-slot:title>{{ $sa?->audit_target_label ?? '-' }}</x-slot:title>
                         <x-slot:subtitle>{{ $sa?->plan_date?->format('d M Y') ?? '-' }} &bull; {{ $sa?->station ?? '-' }}</x-slot:subtitle>
                         <x-slot:badge>
-                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $def->is_closed ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)' }}; color:{{ $def->is_closed ? '#3A4EFB' : '#252943' }};">
+                            <span style="font-size:0.7rem; font-weight:800; padding:0.18rem 0.55rem; border-radius:999px; background:{{ $def->is_closed ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)' }}; color:{{ $def->is_closed ? '#10b981' : '#ef4444' }};">
                                 {{ $def->is_closed ? 'Closed' : 'Open' }}
                             </span>
                         </x-slot:badge>
@@ -1189,7 +1191,7 @@
                         <div style="margin-bottom:0.55rem;">
                             <button type="button"
                                     wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
-                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#3A4EFB; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
+                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#10b981; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
                                 <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
                                      alt="{{ $def->no_finding }}"
                                      loading="lazy"
@@ -1371,7 +1373,7 @@
                                         <div style="font-size:0.72rem; color:var(--cbm-text-muted);">Action: {{ $def->corrective_action }}</div>
                                     @endif
                                     @if($def->closing_remarks)
-                                        <div style="font-size:0.72rem; color:#3A4EFB;">Closing: {{ $def->closing_remarks }}</div>
+                                        <div style="font-size:0.72rem; color:#10b981;">Closing: {{ $def->closing_remarks }}</div>
                                     @endif
                                 </td>
                                 <td>{{ $def->severity ?: 'Minor' }}</td>
@@ -1399,7 +1401,7 @@
                                         @if($def->closed_photo_path)
                                         <button type="button"
                                                 wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
-                                                style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:#3A4EFB; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.72rem; font-weight:700;">
+                                                style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.2rem 0.45rem; cursor:pointer; color:#10b981; display:inline-flex; align-items:center; gap:0.35rem; font-size:0.72rem; font-weight:700;">
                                             <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
                                                  alt="{{ $def->no_finding }}"
                                                  loading="lazy"
@@ -1494,7 +1496,7 @@
                         <div style="margin-bottom:0.55rem;">
                             <button type="button"
                                     wire:click="openDefectPhoto({{ $def->id }}, 'closed')"
-                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#3A4EFB; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
+                                    style="display:inline-flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.6rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#10b981; font-size:0.76rem; font-weight:700; cursor:pointer; text-align:left;">
                                 <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $def->id, 'type' => 'closed'], false) }}"
                                      alt="{{ $def->no_finding }}"
                                      loading="lazy"
@@ -1694,10 +1696,10 @@
                                 <td style="text-align:right; white-space:nowrap;">
                                     <div style="display:inline-flex; gap:0.35rem; align-items:center;">
                                         @if($plan->status === 'Planned')
-                                            <button type="button" wire:click="startAuditFromPlan({{ $plan->id }})" class="mod-action-btn" style="background:rgba(16,185,129,0.14); color:#3A4EFB; border-color:rgba(16,185,129,0.4); font-size:0.74rem;">
+                                            <button type="button" wire:click="startAuditFromPlan({{ $plan->id }})" class="mod-action-btn" style="background:rgba(16,185,129,0.14); color:#10b981; border-color:rgba(16,185,129,0.4); font-size:0.74rem;">
                                                 Start Audit
                                             </button>
-                                            <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Cancelled')" class="mod-action-btn" style="font-size:0.74rem; color:#33A4FA; border-color:rgba(245,158,11,0.35);">
+                                            <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Cancelled')" class="mod-action-btn" style="font-size:0.74rem; color:#f59e0b; border-color:rgba(245,158,11,0.35);">
                                                 Cancel
                                             </button>
                                         @elseif($plan->status === 'Cancelled')
@@ -1705,7 +1707,7 @@
                                                 Re-Plan
                                             </button>
                                         @endif
-                                        <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Delete plan for {{ $plan->aircraft_registration }}?" class="mod-action-btn" style="font-size:0.74rem; color:#252943; border-color:rgba(239,68,68,0.35);">
+                                        <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Delete plan for {{ $plan->aircraft_registration }}?" class="mod-action-btn" style="font-size:0.74rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
                                             Delete
                                         </button>
                                     </div>
@@ -1761,10 +1763,10 @@
 
                         <x-slot:actions>
                             @if($plan->status === 'Planned')
-                                <button type="button" wire:click="startAuditFromPlan({{ $plan->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.7rem; font-size:0.76rem; color:#3A4EFB; border-color:rgba(16,185,129,0.4);">
+                                <button type="button" wire:click="startAuditFromPlan({{ $plan->id }})" class="mod-btn-outline" style="flex:1 1 auto; justify-content:center; padding:0.4rem 0.7rem; font-size:0.76rem; color:#10b981; border-color:rgba(16,185,129,0.4);">
                                     Start Audit
                                 </button>
-                                <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Cancelled')" class="mod-btn-outline" style="padding:0.4rem 0.7rem; font-size:0.76rem; color:#33A4FA; border-color:rgba(245,158,11,0.35);">
+                                <button type="button" wire:click="markPlanStatus({{ $plan->id }}, 'Cancelled')" class="mod-btn-outline" style="padding:0.4rem 0.7rem; font-size:0.76rem; color:#f59e0b; border-color:rgba(245,158,11,0.35);">
                                     Cancel
                                 </button>
                             @elseif($plan->status === 'Cancelled')
@@ -1776,7 +1778,7 @@
                                     View Audit
                                 </button>
                             @endif
-                            <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Delete plan for {{ $plan->aircraft_registration }}?" class="mod-btn-outline" style="padding:0.4rem 0.7rem; font-size:0.76rem; color:#252943; border-color:rgba(239,68,68,0.35);">
+                            <button type="button" wire:click="deletePlan({{ $plan->id }})" wire:confirm="Delete plan for {{ $plan->aircraft_registration }}?" class="mod-btn-outline" style="padding:0.4rem 0.7rem; font-size:0.76rem; color:#ef4444; border-color:rgba(239,68,68,0.35);">
                                 Delete
                             </button>
                         </x-slot:actions>
@@ -1784,7 +1786,7 @@
                 @empty
                     <div style="padding:2.5rem 1rem; text-align:center; color:var(--cbm-text-muted); grid-column:1 / -1;">
                         <div style="font-weight:700; margin-bottom:0.75rem;">No Self Audit registration plans found.</div>
-                        <button type="button" wire:click="openPlanModal" class="mod-btn-primary" style="background:#252943; border-color:#6d28d9; font-size:0.8rem; padding:0.45rem 1rem;">
+                        <button type="button" wire:click="openPlanModal" class="mod-btn-primary" style="background:#7c3aed; border-color:#6d28d9; font-size:0.8rem; padding:0.45rem 1rem;">
                             + Add Registration Plan
                         </button>
                     </div>
@@ -1905,10 +1907,10 @@
                         <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(37,99,235,0.12); color:#2563eb; border:1px solid rgba(37,99,235,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
                             Self Audit Form: {{ number_format((int) ($summarySourceCounts['self_audit'] ?? 0)) }}
                         </span>
-                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(217,119,6,0.12); color:#252943; border:1px solid rgba(217,119,6,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
+                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(217,119,6,0.12); color:#d97706; border:1px solid rgba(217,119,6,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:700;">
                             ICT PI Import: {{ number_format((int) ($summarySourceCounts['pi'] ?? 0)) }}
                         </span>
-                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(220,38,38,0.12); color:#252943; border:1px solid rgba(220,38,38,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:800;">
+                        <span style="display:inline-flex; align-items:center; gap:0.35rem; background:rgba(220,38,38,0.12); color:#dc2626; border:1px solid rgba(220,38,38,0.28); padding:0.2rem 0.6rem; border-radius:999px; font-weight:800;">
                             Grand Total: {{ number_format($summaryGrandTotal) }}
                         </span>
                     </div>
@@ -1979,7 +1981,7 @@
                                                 <button type="button"
                                                         wire:click="selectMatrixCell('{{ e(addslashes($rowPart)) }}', '{{ e(addslashes($aocCode)) }}')"
                                                         title="Click to inspect {{ $cellVal }} findings for {{ $rowPart }} {{ $aocCode }}"
-                                                        style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ $isCellSelected ? '#252943' : 'rgba(59,130,246,0.14)' }}; color:#ffffff; font-weight:800; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                        style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ $isCellSelected ? '#dc2626' : 'rgba(59,130,246,0.14)' }}; color:#ffffff; font-weight:800; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                                     {{ number_format($cellVal) }}
                                                 </button>
                                             @else
@@ -1992,7 +1994,7 @@
                                             <button type="button"
                                                     wire:click="selectMatrixCell('{{ e(addslashes($rowPart)) }}', '')"
                                                     title="Click to inspect all {{ $rowTotal }} findings for {{ $rowPart }}"
-                                                    style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ ($isRowSelected && $drillAoc === '') ? '#252943' : 'rgba(245,158,11,0.16)' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                    style="width:100%; height:100%; display:block; padding:0.34rem 0.4rem; background: {{ ($isRowSelected && $drillAoc === '') ? '#dc2626' : 'rgba(245,158,11,0.16)' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                                 {{ number_format($rowTotal) }}
                                             </button>
                                         @else
@@ -2014,7 +2016,7 @@
                                             <button type="button"
                                                     wire:click="selectMatrixCell('__ALL__', '{{ e(addslashes($aocCode)) }}')"
                                                     title="Click to inspect {{ $colVal }} findings for AOC {{ $aocCode }}"
-                                                    style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === $aocCode) ? '#252943' : 'transparent' }}; color:#ffffff; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                    style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === $aocCode) ? '#dc2626' : 'transparent' }}; color:#ffffff; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                                 {{ number_format($colVal) }}
                                             </button>
                                         @else
@@ -2027,7 +2029,7 @@
                                         <button type="button"
                                                 wire:click="selectMatrixCell('__ALL__', '')"
                                                 title="Click to inspect all {{ $summaryGrandTotal }} findings"
-                                                style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === '') ? '#252943' : 'transparent' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
+                                                style="width:100%; display:block; padding:0.44rem 0.4rem; background: {{ ($drillPart === '__ALL__' && $drillAoc === '') ? '#dc2626' : 'transparent' }}; color:#fef08a; font-weight:900; border:none; cursor:pointer; font-variant-numeric:tabular-nums;">
                                             {{ number_format($summaryGrandTotal) }}
                                         </button>
                                     @else
@@ -2058,7 +2060,7 @@
                                 AOC: {{ $drillAoc }}
                             </span>
                         @endif
-                        <span style="background:#252943; color:#ffffff; font-size:0.72rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px;">
+                        <span style="background:#dc2626; color:#ffffff; font-size:0.72rem; font-weight:800; padding:0.15rem 0.55rem; border-radius:999px;">
                             {{ number_format($drillItems->count()) }} Findings
                         </span>
                     </div>
@@ -2093,7 +2095,7 @@
                                 @foreach($drillItems as $dItem)
                                     <tr style="border-bottom:1px solid var(--cbm-border, #e2e8f0);">
                                         <td style="padding:0.55rem 0.75rem; white-space:nowrap;">
-                                            <span style="display:inline-block; padding:0.15rem 0.5rem; border-radius:999px; font-size:0.7rem; font-weight:700; background: {{ ($dItem['source_key'] ?? '') === 'self_audit' ? 'rgba(37,99,235,0.12)' : 'rgba(217,119,6,0.12)' }}; color: {{ ($dItem['source_key'] ?? '') === 'self_audit' ? '#2563eb' : '#252943' }};">
+                                            <span style="display:inline-block; padding:0.15rem 0.5rem; border-radius:999px; font-size:0.7rem; font-weight:700; background: {{ ($dItem['source_key'] ?? '') === 'self_audit' ? 'rgba(37,99,235,0.12)' : 'rgba(217,119,6,0.12)' }}; color: {{ ($dItem['source_key'] ?? '') === 'self_audit' ? '#2563eb' : '#d97706' }};">
                                                 {{ $dItem['source_label'] ?? '-' }}
                                             </span>
                                         </td>
@@ -2130,7 +2132,7 @@
                                 <x-slot:title>{{ $dItem['aoc'] ?? '-' }} / {{ $dItem['ac_reg'] ?? '-' }}</x-slot:title>
                                 <x-slot:subtitle>{{ $dItem['no_finding'] ?? '-' }} &bull; {{ $dItem['station'] ?: '-' }}</x-slot:subtitle>
                                 <x-slot:badge>
-                                    <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:999px; background:rgba(220,38,38,0.14); color:#252943;">
+                                    <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:999px; background:rgba(220,38,38,0.14); color:#dc2626;">
                                         {{ $dItem['status'] ?: 'OPEN' }}
                                     </span>
                                 </x-slot:badge>
@@ -2232,7 +2234,7 @@
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Audit Date *</label>
                                 <input type="date" wire:model.live="f_plan_date" class="cbm-input-control" style="width:100%;">
-                                @error('f_plan_date') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_plan_date') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
@@ -2254,13 +2256,13 @@
                                 @else
                                     <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
                                 @endif
-                                @error('f_station') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_station') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Room Name *</label>
                                 <input type="text" list="sa-room-list" wire:model="f_room_name" placeholder="e.g. CBM Workshop, Cabin Store" class="cbm-input-control" style="width:100%;">
-                                @error('f_room_name') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_room_name') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
@@ -2271,7 +2273,7 @@
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspector Name *</label>
                                 <input type="text" wire:model="f_inspector_name" placeholder="Inspector Name" class="cbm-input-control" style="width:100%;">
-                                @error('f_inspector_name') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_inspector_name') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
@@ -2302,7 +2304,7 @@
                             <button type="button"
                                     wire:click="setRoomCondition('passed')"
                                     class="sa-room-cond-btn {{ $f_room_condition === 'passed' ? 'is-passed' : '' }}">
-                                <div style="font-weight:800; font-size:0.88rem; color:{{ $f_room_condition === 'passed' ? '#3A4EFB' : 'var(--cbm-text)' }};">
+                                <div style="font-weight:800; font-size:0.88rem; color:{{ $f_room_condition === 'passed' ? '#10b981' : 'var(--cbm-text)' }};">
                                     Passed &bull; No Finding
                                 </div>
                                 <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
@@ -2313,7 +2315,7 @@
                             <button type="button"
                                     wire:click="setRoomCondition('finding')"
                                     class="sa-room-cond-btn {{ $f_room_condition === 'finding' ? 'is-finding' : '' }}">
-                                <div style="font-weight:800; font-size:0.88rem; color:{{ $f_room_condition === 'finding' ? '#252943' : 'var(--cbm-text)' }};">
+                                <div style="font-weight:800; font-size:0.88rem; color:{{ $f_room_condition === 'finding' ? '#ef4444' : 'var(--cbm-text)' }};">
                                     Record Findings
                                 </div>
                                 <div style="font-size:0.75rem; color:var(--cbm-text-muted);">
@@ -2323,7 +2325,7 @@
                         </div>
 
                         @if($f_room_condition === 'passed')
-                            <div style="padding:0.9rem 1rem; border-radius:0.65rem; background:rgba(16,185,129,0.08); border:1px dashed rgba(16,185,129,0.35); color:#3A4EFB; font-size:0.82rem; font-weight:700;">
+                            <div style="padding:0.9rem 1rem; border-radius:0.65rem; background:rgba(16,185,129,0.08); border:1px dashed rgba(16,185,129,0.35); color:#10b981; font-size:0.82rem; font-weight:700;">
                                 Room passed audit with zero findings. Add overall remarks below if needed, then save.
                             </div>
                         @else
@@ -2331,11 +2333,11 @@
                                 @foreach($roomFindings as $rIdx => $rFinding)
                                 <div wire:key="room-finding-{{ $rIdx }}" style="padding:1rem; border-radius:0.7rem; background:rgba(239,68,68,0.05); border:1px solid rgba(239,68,68,0.28);">
                                     <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; margin-bottom:0.65rem;">
-                                        <span style="font-size:0.78rem; font-weight:800; color:#252943;">Finding {{ $rIdx + 1 }}</span>
+                                        <span style="font-size:0.78rem; font-weight:800; color:#ef4444;">Finding {{ $rIdx + 1 }}</span>
                                         @if(count($roomFindings) > 1)
                                         <button type="button"
                                                 wire:click="removeRoomFinding({{ $rIdx }})"
-                                                style="background:none; border:none; padding:0; font-size:0.74rem; font-weight:700; color:#252943; text-decoration:underline; cursor:pointer;">
+                                                style="background:none; border:none; padding:0; font-size:0.74rem; font-weight:700; color:#ef4444; text-decoration:underline; cursor:pointer;">
                                             Remove
                                         </button>
                                         @endif
@@ -2379,7 +2381,7 @@
                                                 Uploading photo...
                                             </div>
                                             @error("roomFindingPhotos.{$rIdx}")
-                                                <div style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#252943;">{{ $message }}</div>
+                                                <div style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#ef4444;">{{ $message }}</div>
                                             @enderror
                                             @php
                                                 $roomTmpPhoto = $roomFindingPhotos[$rIdx] ?? null;
@@ -2397,7 +2399,7 @@
                                                 @if($roomTmpUrl)
                                                 <img src="{{ $roomTmpUrl }}" alt="Room Photo Preview" style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--cbm-card-border);">
                                                 @endif
-                                                <span style="font-size:0.72rem; font-weight:700; color:#3A4EFB;">Photo selected and ready to save</span>
+                                                <span style="font-size:0.72rem; font-weight:700; color:#10b981;">Photo selected and ready to save</span>
                                             </div>
                                             @endif
                                         </div>
@@ -2409,7 +2411,7 @@
                                                       placeholder="Describe the specific room condition or discrepancy..."
                                                       class="cbm-input-control"
                                                       style="width:100%; resize:vertical;"></textarea>
-                                            @error("roomFindings.{$rIdx}.defect_description") <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                            @error("roomFindings.{$rIdx}.defect_description") <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                                         </div>
                                     </div>
                                 </div>
@@ -2419,7 +2421,7 @@
                                     <button type="button"
                                             wire:click="addRoomFinding"
                                             class="mod-btn-outline"
-                                            style="padding:0.4rem 0.9rem; font-size:0.78rem; font-weight:700; color:#252943; border-color:rgba(239,68,68,0.4);">
+                                            style="padding:0.4rem 0.9rem; font-size:0.78rem; font-weight:700; color:#ef4444; border-color:rgba(239,68,68,0.4);">
                                         + Add Finding
                                     </button>
                                 </div>
@@ -2468,8 +2470,8 @@
                             </div>
 
                             <div style="display:inline-flex; align-items:center; gap:0.6rem; background:rgba(239,68,68,0.12); border:1px solid rgba(239,68,68,0.3); padding:0.45rem 0.9rem; border-radius:8px;">
-                                <span style="font-size:0.8rem; font-weight:700; color:#252943;">Total Published Findings:</span>
-                                <span style="background:#252943; color:#fff; font-size:0.95rem; font-weight:900; padding:0.1rem 0.6rem; border-radius:6px;">
+                                <span style="font-size:0.8rem; font-weight:700; color:#ef4444;">Total Published Findings:</span>
+                                <span style="background:#ef4444; color:#fff; font-size:0.95rem; font-weight:900; padding:0.1rem 0.6rem; border-radius:6px;">
                                     {{ $formSummary['total_findings'] }}
                                 </span>
                             </div>
@@ -2532,7 +2534,7 @@
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Aircraft Registration *</label>
                                 <input type="text" list="sa-aircraft-list" wire:model.live.debounce.350ms="f_ac_reg" placeholder="e.g. PK-LUY / PK-SJC" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
-                                @error('f_ac_reg') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_ac_reg') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
@@ -2549,13 +2551,13 @@
                                 @else
                                     <input type="text" list="sa-station-list" wire:model="f_station" placeholder="e.g. CGK" class="cbm-input-control" style="width:100%; text-transform:uppercase;">
                                 @endif
-                                @error('f_station') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_station') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
                                 <label style="display:block; font-size:0.75rem; font-weight:700; color:var(--cbm-text); margin-bottom:0.3rem;">Inspector Name *</label>
                                 <input type="text" wire:model="f_inspector_name" placeholder="Inspector Name" class="cbm-input-control" style="width:100%;">
-                                @error('f_inspector_name') <span style="color:#252943; font-size:0.72rem;">{{ $message }}</span> @enderror
+                                @error('f_inspector_name') <span style="color:#ef4444; font-size:0.72rem;">{{ $message }}</span> @enderror
                             </div>
 
                             <div>
@@ -2577,7 +2579,7 @@
 
                         @if($formDoubleCheck && $formDoubleCheck['has_conflict'])
                         <div style="margin-top:1rem; padding:0.85rem 1rem; border-radius:0.65rem; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); color:var(--cbm-text); font-size:0.8rem; line-height:1.45;">
-                            <div style="font-weight:800; color:#33A4FA; margin-bottom:0.3rem;">
+                            <div style="font-weight:800; color:#f59e0b; margin-bottom:0.3rem;">
                                 Anti-Double Check Warning &bull; {{ $formDoubleCheck['window_days'] }}-Day Window &bull; {{ $formDoubleCheck['registration'] }}
                             </div>
                             @foreach($formDoubleCheck['audits'] as $recentAudit)
@@ -2597,7 +2599,7 @@
                                 CATEGORY SUMMARY
                             </div>
                             <div style="font-size: 0.85rem; font-weight: 700;">
-                                Score Rate: <strong style="color: {{ $formSummary['score'] >= 90 ? '#3A4EFB' : ($formSummary['score'] >= 75 ? '#33A4FA' : '#252943') }};">{{ $formSummary['score'] }}%</strong>
+                                Score Rate: <strong style="color: {{ $formSummary['score'] >= 90 ? '#10b981' : ($formSummary['score'] >= 75 ? '#f59e0b' : '#ef4444') }};">{{ $formSummary['score'] }}%</strong>
                             </div>
                         </div>
 
@@ -2618,7 +2620,7 @@
                                     <tr style="background: {{ $cat['un'] > 0 ? 'rgba(239,68,68,0.05)' : 'rgba(16,185,129,0.06)' }}; border-bottom: 1px solid var(--cbm-divider);">
                                         <td style="padding:0.55rem 0.85rem; text-align:center; font-weight:800;">
                                             @if($cat['un'] === 0 && $cat['sat'] > 0)
-                                                <span style="color:#3A4EFB; font-size:1.05rem; line-height:1;">&#10003;</span>
+                                                <span style="color:#10b981; font-size:1.05rem; line-height:1;">&#10003;</span>
                                             @else
                                                 <span>{{ $catIdx }}</span>
                                             @endif
@@ -2637,7 +2639,7 @@
                                         </td>
                                         <td style="padding:0.55rem 0.85rem; text-align:center;">
                                             @if($cat['un'] > 0)
-                                            <span style="display:inline-block; min-width:38px; padding:0.2rem 0.55rem; border-radius:999px; background:#252943; color:#ffffff; font-weight:800;">
+                                            <span style="display:inline-block; min-width:38px; padding:0.2rem 0.55rem; border-radius:999px; background:#ef4444; color:#ffffff; font-weight:800;">
                                                 {{ $cat['un'] }}
                                             </span>
                                             @else
@@ -2696,13 +2698,13 @@
                                             <button type="button"
                                                     wire:click="setImplementation({{ $idx }}, 'SAT')"
                                                     class="sa-impl-btn"
-                                                    style="background:{{ $item['implementation'] === 'SAT' ? '#3A4EFB' : 'transparent' }}; color:{{ $item['implementation'] === 'SAT' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
+                                                    style="background:{{ $item['implementation'] === 'SAT' ? '#10b981' : 'transparent' }}; color:{{ $item['implementation'] === 'SAT' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
                                                 SAT
                                             </button>
                                             <button type="button"
                                                     wire:click="setImplementation({{ $idx }}, 'UN')"
                                                     class="sa-impl-btn"
-                                                    style="background:{{ $item['implementation'] === 'UN' ? '#252943' : 'transparent' }}; color:{{ $item['implementation'] === 'UN' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
+                                                    style="background:{{ $item['implementation'] === 'UN' ? '#ef4444' : 'transparent' }}; color:{{ $item['implementation'] === 'UN' ? '#ffffff' : 'var(--cbm-text-muted)' }};">
                                                 UN
                                             </button>
                                             <button type="button"
@@ -2723,7 +2725,7 @@
                                     @if($item['implementation'] === 'UN')
                                     @php $itemKey = $item['key']; @endphp
                                     <div style="margin-top:0.85rem; padding:0.95rem; border-radius:8px; background:rgba(239,68,68,0.06); border:1px solid rgba(239,68,68,0.25);">
-                                        <div style="font-weight:800; font-size:0.82rem; color:#252943; margin-bottom:0.6rem; display:flex; align-items:center; gap:0.4rem;">
+                                        <div style="font-weight:800; font-size:0.82rem; color:#ef4444; margin-bottom:0.6rem; display:flex; align-items:center; gap:0.4rem;">
                                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
                                             <span>Defect Details &bull; {{ count($defectsData[$itemKey] ?? []) }} Logged &bull; Each defect creates 1 Finding</span>
                                         </div>
@@ -2735,7 +2737,7 @@
                                                 @if(count($defectsData[$itemKey]) > 1)
                                                 <button type="button"
                                                         wire:click="removeDefect('{{ $itemKey }}', {{ $defectIndex }})"
-                                                        style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#252943; text-decoration:underline; cursor:pointer;">
+                                                        style="background:none; border:none; padding:0; font-size:0.72rem; font-weight:700; color:#ef4444; text-decoration:underline; cursor:pointer;">
                                                     Remove this defect
                                                 </button>
                                                 @endif
@@ -2789,7 +2791,7 @@
                                                         Uploading photo...
                                                     </div>
                                                     @error("defectPhotos.{$itemKey}.{$defectIndex}")
-                                                        <div style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#252943;">{{ $message }}</div>
+                                                        <div style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#ef4444;">{{ $message }}</div>
                                                     @enderror
                                                     @php
                                                         $defTmpPhoto = $defectPhotos[$itemKey][$defectIndex] ?? null;
@@ -2807,7 +2809,7 @@
                                                         @if($defTmpUrl)
                                                         <img src="{{ $defTmpUrl }}" alt="Defect Photo Preview" style="width:52px; height:52px; object-fit:cover; border-radius:6px; border:1px solid var(--cbm-card-border);">
                                                         @endif
-                                                        <span style="font-size:0.72rem; font-weight:700; color:#3A4EFB;">Photo selected and ready to save</span>
+                                                        <span style="font-size:0.72rem; font-weight:700; color:#10b981;">Photo selected and ready to save</span>
                                                     </div>
                                                     @endif
                                                 </div>
@@ -2820,7 +2822,7 @@
                                             <button type="button"
                                                     wire:click="addDefect('{{ $itemKey }}')"
                                                     class="mod-btn-outline"
-                                                    style="padding:0.35rem 0.75rem; font-size:0.75rem; font-weight:700; color:#252943; border-color:rgba(239,68,68,0.4);">
+                                                    style="padding:0.35rem 0.75rem; font-size:0.75rem; font-weight:700; color:#ef4444; border-color:rgba(239,68,68,0.4);">
                                                 + Add Defect
                                             </button>
                                         </div>
@@ -2843,7 +2845,7 @@
                                 wire:loading.attr="disabled"
                                 wire:target="defectPhotos, saveAudit"
                                 class="mod-btn-primary"
-                                style="background:#3A4EFB; border-color:#047857; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
+                                style="background:#059669; border-color:#047857; padding:0.6rem 1.75rem; font-weight:800; font-size:0.9rem; display:inline-flex; align-items:center; gap:0.5rem;">
                             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
                             <span wire:loading.remove wire:target="defectPhotos, saveAudit">Save Self Audit</span>
                             <span wire:loading wire:target="defectPhotos">Waiting for photo upload...</span>
@@ -2872,7 +2874,7 @@
 
             <div class="sa-choice-grid">
                 <button type="button" wire:click="startInput('aircraft')" class="sa-choice-card">
-                    <div class="sa-choice-icon" style="background:rgba(16,185,129,0.16); color:#3A4EFB;">
+                    <div class="sa-choice-icon" style="background:rgba(16,185,129,0.16); color:#10b981;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>
                     </div>
                     <div style="font-size:0.95rem; font-weight:800; color:var(--cbm-text);">Aircraft</div>
@@ -2917,7 +2919,7 @@
                         No. Rec #{{ $selectedAudit->no_rec }}
                     </span>
                     @if($selectedAudit->defects->count() === 0)
-                        <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:rgba(16,185,129,0.18); color:#3A4EFB;">
+                        <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:rgba(16,185,129,0.18); color:#10b981;">
                             PASSED
                         </span>
                     @elseif($openDefectsCount === 0)
@@ -2925,7 +2927,7 @@
                             RESOLVED
                         </span>
                     @else
-                        <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:rgba(239,68,68,0.18); color:#252943;">
+                        <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:3px; background:rgba(239,68,68,0.18); color:#ef4444;">
                             {{ $openDefectsCount }} OPEN
                         </span>
                     @endif
@@ -2944,7 +2946,7 @@
                             wire:click="deleteAudit({{ $selectedAudit->id }})"
                             wire:confirm="Delete this Self Audit record?"
                             class="mod-btn-outline"
-                            style="padding:0.35rem 0.75rem; font-size:0.75rem; color:#252943; border-color:rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); display:inline-flex; align-items:center; gap:0.35rem; cursor:pointer;">
+                            style="padding:0.35rem 0.75rem; font-size:0.75rem; color:#ef4444; border-color:rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); display:inline-flex; align-items:center; gap:0.35rem; cursor:pointer;">
                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                         <span>Delete</span>
                     </button>
@@ -2955,7 +2957,7 @@
             {{-- Body --}}
             <div class="cbm-modal-body" style="padding:1.25rem; overflow-y:auto; flex:1 1 auto; background:var(--cbm-card-bg, #ffffff);">
                 @if(session()->has('detail_message'))
-                <div style="margin-bottom:1rem; padding:0.55rem 0.85rem; border-radius:5px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-size:0.78rem; font-weight:700;">
+                <div style="margin-bottom:1rem; padding:0.55rem 0.85rem; border-radius:5px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-size:0.78rem; font-weight:700;">
                     {{ session('detail_message') }}
                 </div>
                 @endif
@@ -2967,7 +2969,7 @@
                             <div style="font-size:0.72rem; color:var(--cbm-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:0.25rem;">Audit Result</div>
                             <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
                                 <span style="font-size:1.7rem; font-weight:800; color:var(--cbm-text); line-height:1;">{{ $selectedAudit->status }}</span>
-                                <span style="font-weight:800; font-size:0.78rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $openDefectsCount === 0 ? '#3A4EFB' : '#252943' }}; color:#ffffff;">
+                                <span style="font-weight:800; font-size:0.78rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $openDefectsCount === 0 ? '#10b981' : '#ef4444' }}; color:#ffffff;">
                                     Room Form
                                 </span>
                             </div>
@@ -2975,7 +2977,7 @@
                             <div style="font-size:0.72rem; color:var(--cbm-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:0.25rem;">Score Rate</div>
                             <div style="display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
                                 <span style="font-size:2rem; font-weight:800; color:var(--cbm-text); line-height:1;">{{ number_format($selectedAudit->score, 2) }}%</span>
-                                <span style="font-weight:800; font-size:0.8rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $selectedAudit->score >= 90 ? '#3A4EFB' : ($selectedAudit->score >= 75 ? '#252943' : '#252943') }}; color:#ffffff;">
+                                <span style="font-weight:800; font-size:0.8rem; padding:0.2rem 0.55rem; border-radius:4px; background:{{ $selectedAudit->score >= 90 ? '#10b981' : ($selectedAudit->score >= 75 ? '#d97706' : '#ef4444') }}; color:#ffffff;">
                                     {{ $selectedAudit->result_label }}
                                 </span>
                             </div>
@@ -3069,7 +3071,7 @@
                                 @endphp
                                 <tr wire:key="detail-defect-{{ $d->id }}">
                                     <td>
-                                        <div style="font-weight:800; line-height:1.3; color:{{ $isClosed ? '#3A4EFB' : '#252943' }};">{{ $d->no_finding }}</div>
+                                        <div style="font-weight:800; line-height:1.3; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">{{ $d->no_finding }}</div>
                                         <div style="font-size:0.7rem; color:var(--cbm-text-muted); margin-top:0.15rem;">{{ $d->severity ?: 'Minor' }}</div>
                                     </td>
                                     <td>
@@ -3086,7 +3088,7 @@
                                             <div style="font-size:0.7rem; color:var(--cbm-text-muted); line-height:1.35; margin-top:0.2rem;">Action: {{ $d->corrective_action }}</div>
                                         @endif
                                         @if($d->closing_remarks)
-                                            <div style="font-size:0.7rem; color:#3A4EFB; line-height:1.35; margin-top:0.15rem;">Closing: {{ $d->closing_remarks }}</div>
+                                            <div style="font-size:0.7rem; color:#10b981; line-height:1.35; margin-top:0.15rem;">Closing: {{ $d->closing_remarks }}</div>
                                         @endif
                                         @if($d->photo_path || $d->closed_photo_path)
                                             <div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.35rem;">
@@ -3103,7 +3105,7 @@
                                                 @if($d->closed_photo_path)
                                                 <button type="button"
                                                         wire:click="openDefectPhoto({{ $d->id }}, 'closed')"
-                                                        style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.25rem 0.5rem; font-size:0.72rem; font-weight:700; color:#3A4EFB; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
+                                                        style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.25rem 0.5rem; font-size:0.72rem; font-weight:700; color:#10b981; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem;">
                                                     <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $d->id, 'type' => 'closed'], false) }}"
                                                          alt="{{ $d->no_finding }}"
                                                          style="width:28px; height:28px; object-fit:cover; border-radius:4px;">
@@ -3121,14 +3123,14 @@
                                                 <div style="font-size:0.68rem; color:var(--cbm-text-muted);">Defer: {{ $ict->defer }}</div>
                                             @endif
                                         @elseif($ict?->match_hint)
-                                            <span style="font-size:0.7rem; color:#33A4FA; font-weight:600;">Hint: {{ $ict->match_hint }}</span>
+                                            <span style="font-size:0.7rem; color:#f59e0b; font-weight:600;">Hint: {{ $ict->match_hint }}</span>
                                         @else
                                             <span style="color:var(--cbm-text-muted);">-</span>
                                         @endif
                                     </td>
                                     <td class="sa-detail-nowrap" style="text-align:center;">
                                         @if($hasPeakDoc)
-                                            <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:3px; background:{{ strcasecmp((string)$ict->doc_status, 'closed') === 0 ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)' }}; color:{{ strcasecmp((string)$ict->doc_status, 'closed') === 0 ? '#3A4EFB' : '#33A4FA' }};">
+                                            <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:3px; background:{{ strcasecmp((string)$ict->doc_status, 'closed') === 0 ? 'rgba(16,185,129,0.18)' : 'rgba(245,158,11,0.18)' }}; color:{{ strcasecmp((string)$ict->doc_status, 'closed') === 0 ? '#10b981' : '#f59e0b' }};">
                                                 {{ strtoupper($ict->doc_status ?: 'OPEN') }}
                                             </span>
                                         @else
@@ -3137,7 +3139,7 @@
                                     </td>
                                     @endif
                                     <td class="sa-detail-nowrap" style="text-align:center;">
-                                        <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:3px; background:{{ $isClosed ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $isClosed ? '#3A4EFB' : '#252943' }};">
+                                        <span style="font-size:0.68rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:3px; background:{{ $isClosed ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">
                                             {{ $isClosed ? 'CLOSED' : 'OPEN' }}
                                         </span>
                                     </td>
@@ -3182,12 +3184,12 @@
                         <div wire:key="detail-defect-mobile-{{ $d->id }}" style="border:1px solid var(--cbm-card-border); border-radius:10px; padding:0.75rem; background:var(--cbm-card-bg);">
                             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem; margin-bottom:0.4rem;">
                                 <div>
-                                    <div style="font-size:0.78rem; font-weight:800; color:{{ $isClosed ? '#3A4EFB' : '#252943' }};">{{ $d->no_finding }}</div>
+                                    <div style="font-size:0.78rem; font-weight:800; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">{{ $d->no_finding }}</div>
                                     <div style="font-size:0.7rem; color:var(--cbm-text-muted);">
                                         {{ $detailIsRoom ? ($d->checkpoint_title ?: 'General Room Area') : ('Area '.$d->category_code.' Item '.$d->item_no) }} &bull; {{ $d->severity ?: 'Minor' }}
                                     </div>
                                 </div>
-                                <span style="font-size:0.66rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:999px; background:{{ $isClosed ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $isClosed ? '#3A4EFB' : '#252943' }};">
+                                <span style="font-size:0.66rem; font-weight:800; padding:0.15rem 0.45rem; border-radius:999px; background:{{ $isClosed ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.2)' }}; color:{{ $isClosed ? '#10b981' : '#ef4444' }};">
                                     {{ $isClosed ? 'CLOSED' : 'OPEN' }}
                                 </span>
                             </div>
@@ -3209,7 +3211,7 @@
                             @endif
 
                             @if($d->closing_remarks)
-                            <div style="font-size:0.72rem; color:#3A4EFB; margin-bottom:0.4rem;">
+                            <div style="font-size:0.72rem; color:#10b981; margin-bottom:0.4rem;">
                                 Closing: {{ $d->closing_remarks }}
                             </div>
                             @endif
@@ -3230,7 +3232,7 @@
                             @if($d->closed_photo_path)
                             <button type="button"
                                     wire:click="openDefectPhoto({{ $d->id }}, 'closed')"
-                                    style="display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.55rem; margin-bottom:0.5rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#3A4EFB; font-size:0.75rem; font-weight:700; cursor:pointer; text-align:left;">
+                                    style="display:flex; align-items:center; gap:0.6rem; width:100%; padding:0.4rem 0.55rem; margin-bottom:0.5rem; border-radius:8px; border:1px solid rgba(16,185,129,0.4); background:rgba(16,185,129,0.08); color:#10b981; font-size:0.75rem; font-weight:700; cursor:pointer; text-align:left;">
                                 <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $d->id, 'type' => 'closed'], false) }}"
                                      alt="{{ $d->no_finding }}"
                                      loading="lazy"
@@ -3300,8 +3302,8 @@
                                          loading="lazy"
                                          style="width:100%; height:96px; object-fit:cover; border-radius:6px; display:block;">
                                     <div style="display:flex; justify-content:space-between; align-items:center; gap:0.3rem;">
-                                        <span style="font-size:0.66rem; font-weight:800; color:#3A4EFB; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ $pd->no_finding }}</span>
-                                        <span style="font-size:0.6rem; font-weight:800; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(16,185,129,0.18); color:#3A4EFB;">CLOSED</span>
+                                        <span style="font-size:0.66rem; font-weight:800; color:#10b981; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">{{ $pd->no_finding }}</span>
+                                        <span style="font-size:0.6rem; font-weight:800; padding:0.1rem 0.35rem; border-radius:4px; background:rgba(16,185,129,0.18); color:#10b981;">CLOSED</span>
                                     </div>
                                 </button>
                                 @endif
@@ -3311,7 +3313,7 @@
                     @endif
                     @else
                     <div style="padding:1rem; text-align:center; color:var(--cbm-text-muted); font-size:0.8rem; background:rgba(16,185,129,0.05); border:1px dashed rgba(16,185,129,0.3); border-radius:6px;">
-                        <span style="color:#3A4EFB; font-weight:800;">&#10003; Zero Defect</span> &mdash; {{ $detailIsRoom ? 'Room passed audit with no findings.' : $selectedAudit->total_sat.' of '.$selectedAudit->items->count().' checklist items satisfied.' }}
+                        <span style="color:#10b981; font-weight:800;">&#10003; Zero Defect</span> &mdash; {{ $detailIsRoom ? 'Room passed audit with no findings.' : $selectedAudit->total_sat.' of '.$selectedAudit->items->count().' checklist items satisfied.' }}
                     </div>
                     @endif
                 </div>
@@ -3325,7 +3327,7 @@
                     $resultColumns = ['SAT' => 'sat', 'UN' => 'un', 'N/A' => 'na', 'NP' => 'np'];
                     $resultPillStyles = [
                         'SAT' => 'background:#86efac; color:#064e3b;',
-                        'UN' => 'background:#252943; color:#ffffff;',
+                        'UN' => 'background:#ef4444; color:#ffffff;',
                         'N/A' => 'background:rgba(148,163,200,0.22); color:var(--cbm-text);',
                         'NP' => 'background:rgba(148,163,200,0.22); color:var(--cbm-text);',
                     ];
@@ -3421,10 +3423,10 @@
                                             @endif
                                             @foreach($defectsByItem->get($item->id, collect()) as $itemDefect)
                                                 @php $isItemDefectClosed = $itemDefect->is_closed; @endphp
-                                                <div style="margin-top:0.35rem; padding:0.4rem 0.6rem; border-left:3px solid {{ $isItemDefectClosed ? '#3A4EFB' : '#252943' }}; background:var(--cbm-card-bg, #ffffff); font-size:0.72rem; line-height:1.4;">
+                                                <div style="margin-top:0.35rem; padding:0.4rem 0.6rem; border-left:3px solid {{ $isItemDefectClosed ? '#10b981' : '#ef4444' }}; background:var(--cbm-card-bg, #ffffff); font-size:0.72rem; line-height:1.4;">
                                                     <div style="font-weight:800; color:var(--cbm-text);">
                                                         {{ $itemDefect->no_finding }} &bull; {{ $itemDefect->severity }} &bull;
-                                                        <span style="color:{{ $isItemDefectClosed ? '#3A4EFB' : '#252943' }};">{{ $isItemDefectClosed ? 'CLOSED' : 'OPEN' }}</span>
+                                                        <span style="color:{{ $isItemDefectClosed ? '#10b981' : '#ef4444' }};">{{ $isItemDefectClosed ? 'CLOSED' : 'OPEN' }}</span>
                                                     </div>
                                                     <div style="color:var(--cbm-text);">{{ $itemDefect->defect_description }}</div>
                                                     @if($itemDefect->corrective_action)
@@ -3533,12 +3535,12 @@
 
             @if($planPreviewConflicts !== [])
             <div style="margin-bottom:0.9rem; padding:0.75rem 0.9rem; border-radius:0.65rem; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.45); font-size:0.76rem; line-height:1.45;">
-                <div style="font-weight:800; color:#33A4FA; margin-bottom:0.35rem;">Double Check Warning:</div>
+                <div style="font-weight:800; color:#f59e0b; margin-bottom:0.35rem;">Double Check Warning:</div>
                 @foreach($planPreviewConflicts as $regKey => $conflict)
                     <div style="margin-bottom:0.3rem;">
-                        <strong style="color:{{ $conflict['has_exact_plan'] ? '#252943' : '#33A4FA' }};">{{ $regKey }}</strong>
+                        <strong style="color:{{ $conflict['has_exact_plan'] ? '#ef4444' : '#f59e0b' }};">{{ $regKey }}</strong>
                         @if($conflict['has_exact_plan'])
-                            <span style="color:#252943; font-weight:700;"> &mdash; Already scheduled on this exact date</span>
+                            <span style="color:#ef4444; font-weight:700;"> &mdash; Already scheduled on this exact date</span>
                         @endif
                         @foreach($conflict['plans'] as $cp)
                             <div>&nbsp;&bull; Plan {{ $cp['division'] }} on {{ $cp['plan_date'] }} &bull; {{ $cp['station'] }} &bull; {{ $cp['status'] }}</div>
@@ -3562,7 +3564,7 @@
 
             <div style="display:flex; justify-content:flex-end; gap:0.5rem;">
                 <button type="button" wire:click="closePlanModal" class="mod-btn-outline">Cancel</button>
-                <button type="submit" class="mod-btn-primary" style="background:#252943; border-color:#6d28d9;" wire:loading.attr="disabled" wire:target="savePlan">
+                <button type="submit" class="mod-btn-primary" style="background:#7c3aed; border-color:#6d28d9;" wire:loading.attr="disabled" wire:target="savePlan">
                     <span wire:loading.remove wire:target="savePlan">Save Plan</span>
                     <span wire:loading wire:target="savePlan">Saving...</span>
                 </button>
@@ -3609,7 +3611,7 @@
 
             <div style="display:flex; justify-content:flex-end; gap:0.5rem; margin-top:1.25rem;">
                 <button type="button" wire:click="$set('showManualImportModal', false)" class="mod-btn-outline">Cancel</button>
-                <button type="submit" class="mod-btn-primary" style="background:#3A4EFB; border-color:#047857;" wire:loading.attr="disabled" wire:target="manualImportFile, importManualSelfAudit">
+                <button type="submit" class="mod-btn-primary" style="background:#059669; border-color:#047857;" wire:loading.attr="disabled" wire:target="manualImportFile, importManualSelfAudit">
                     <span wire:loading.remove wire:target="importManualSelfAudit">Upload &amp; Import</span>
                     <span wire:loading wire:target="importManualSelfAudit">Importing...</span>
                 </button>
@@ -3692,23 +3694,23 @@
                         @if($tmpOpenUrl)
                         <img src="{{ $tmpOpenUrl }}" alt="Open Preview" style="width:48px; height:48px; object-fit:cover; border-radius:6px;">
                         @endif
-                        <span style="font-size:0.7rem; font-weight:700; color:#3A4EFB;">Ready</span>
+                        <span style="font-size:0.7rem; font-weight:700; color:#10b981;">Ready</span>
                     </div>
                     @endif
                 </div>
 
                 <div style="padding:0.75rem; border-radius:8px; border:1px solid rgba(16,185,129,0.35); background:rgba(16,185,129,0.05);">
-                    <label style="display:block; font-size:0.74rem; font-weight:800; color:#3A4EFB; margin-bottom:0.4rem;">Closed Evidence Photo</label>
+                    <label style="display:block; font-size:0.74rem; font-weight:800; color:#10b981; margin-bottom:0.4rem;">Closed Evidence Photo</label>
                     @if($evidenceDefect->closed_photo_path)
                     <div style="margin-bottom:0.5rem;">
-                        <button type="button" wire:click="openDefectPhoto({{ $evidenceDefect->id }}, 'closed')" style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.25rem; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem; font-size:0.72rem; color:#3A4EFB; font-weight:700;">
+                        <button type="button" wire:click="openDefectPhoto({{ $evidenceDefect->id }}, 'closed')" style="background:none; border:1px solid rgba(16,185,129,0.4); border-radius:6px; padding:0.25rem; cursor:pointer; display:inline-flex; align-items:center; gap:0.4rem; font-size:0.72rem; color:#10b981; font-weight:700;">
                             <img src="{{ route('modules.inspection.self-audit.defect-photo', ['defect' => $evidenceDefect->id, 'type' => 'closed'], false) }}" alt="Closed Evidence" style="width:44px; height:44px; object-fit:cover; border-radius:4px;">
                             <span>Closed Photo</span>
                         </button>
                     </div>
                     @endif
                     <input type="file" wire:model="closedEvidencePhoto" accept="image/*" style="width:100%; font-size:0.74rem; color:var(--cbm-text-muted);">
-                    <div wire:loading wire:target="closedEvidencePhoto" style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#3A4EFB;">Uploading closed photo...</div>
+                    <div wire:loading wire:target="closedEvidencePhoto" style="margin-top:0.35rem; font-size:0.72rem; font-weight:700; color:#10b981;">Uploading closed photo...</div>
                     @error('closedEvidencePhoto') <div class="mod-field-error" style="margin-top:0.3rem;">{{ $message }}</div> @enderror
                     @php
                         $tmpClosedUrl = null;
@@ -3725,7 +3727,7 @@
                         @if($tmpClosedUrl)
                         <img src="{{ $tmpClosedUrl }}" alt="Closed Preview" style="width:48px; height:48px; object-fit:cover; border-radius:6px;">
                         @endif
-                        <span style="font-size:0.7rem; font-weight:700; color:#3A4EFB;">Ready</span>
+                        <span style="font-size:0.7rem; font-weight:700; color:#10b981;">Ready</span>
                     </div>
                     @endif
                 </div>
@@ -3741,7 +3743,7 @@
                 <button type="button" wire:click="closeEvidenceModal" class="mod-btn-outline">Cancel</button>
                 <button type="submit"
                         class="mod-btn-primary"
-                        style="background:#3A4EFB; border-color:#047857;"
+                        style="background:#059669; border-color:#047857;"
                         wire:loading.attr="disabled"
                         wire:target="openEvidencePhoto, closedEvidencePhoto, saveDefectEvidence">
                     <span wire:loading.remove wire:target="saveDefectEvidence">

@@ -152,8 +152,8 @@
             width: 1.95rem; height: 1.95rem; padding: 0;
             justify-content: center; flex-shrink: 0;
         }
-        .as-icon-btn-danger { color: #252943 !important; border-color: rgba(239,68,68,.3) !important; }
-        .as-icon-btn-danger:hover { background: rgba(239,68,68,.1) !important; border-color: #252943 !important; }
+        .as-icon-btn-danger { color: #ef4444 !important; border-color: rgba(239,68,68,.3) !important; }
+        .as-icon-btn-danger:hover { background: rgba(239,68,68,.1) !important; border-color: #ef4444 !important; }
 
         /* Chips & Badges */
         .as-chip { display: inline-block; text-align: center; padding: .16rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -179,7 +179,7 @@
         /* Light Mode Badges */
         .cbm-light .as-badge-good    { background: rgba(22,163,74,.10); color: #15803d; border-color: rgba(22,163,74,.25); }
         .cbm-light .as-badge-repair  { background: rgba(217,119,6,.10); color: #b45309; border-color: rgba(217,119,6,.25); }
-        .cbm-light .as-badge-bad     { background: rgba(220,38,38,.10); color: #252943; border-color: rgba(220,38,38,.25); }
+        .cbm-light .as-badge-bad     { background: rgba(220,38,38,.10); color: #b91c1c; border-color: rgba(220,38,38,.25); }
         .cbm-light .as-badge-lost    { background: rgba(100,116,139,.12); color: #475569; border-color: rgba(100,116,139,.25); }
 
         .cbm-light .as-chip-new      { background: rgba(29,78,216,.10); color: #1d4ed8; border-color: rgba(29,78,216,.25); }
@@ -294,7 +294,7 @@
         .as-scanner-video { width: 100%; height: 100%; object-fit: cover; }
         .as-scanner-frame { position: absolute; inset: 1.5rem; border: 2px solid rgba(255,255,255,0.4); border-radius: .75rem; pointer-events: none; }
         .as-scanner-frame::before { content: ''; position: absolute; inset: -4px; border: 3px solid #3b82f6; border-radius: .85rem; clip-path: polygon(0 0, 25% 0, 25% 4px, 4px 4px, 4px 25%, 0 25%, 0 75%, 4px 75%, 4px 96%, 25% 96%, 25% 100%, 0 100%, 0 75%, 100% 75%, 100% 100%, 75% 100%, 75% 96%, 96% 96%, 96% 75%, 100% 75%, 100% 25%, 96% 25%, 96% 4px, 75% 4px, 75% 0, 100% 0, 100% 25%); }
-        .as-scanner-laser { position: absolute; left: 1rem; right: 1rem; height: 3px; background: linear-gradient(90deg, transparent, #252943, transparent); box-shadow: 0 0 12px #252943; animation: as-laser-sweep 2s ease-in-out infinite alternate; pointer-events: none; }
+        .as-scanner-laser { position: absolute; left: 1rem; right: 1rem; height: 3px; background: linear-gradient(90deg, transparent, #ef4444, transparent); box-shadow: 0 0 12px #ef4444; animation: as-laser-sweep 2s ease-in-out infinite alternate; pointer-events: none; }
         @keyframes as-laser-sweep { from { top: 2rem; } to { top: calc(100% - 2rem); } }
 
         @media (max-width: 680px) {
@@ -1345,7 +1345,7 @@
                             <img src="{{ asset('images/lion-logo.png') }}" alt="Logo Batam Aero Technic" class="as-doc-logo">
                             <div>
                                 <div style="display:flex;align-items:center;gap:.45rem;margin-bottom:.2rem;">
-                                    <span style="display:inline-block;padding:.18rem .45rem;border-radius:.3rem;background:#252943;color:#fff;font-size:.68rem;font-weight:800;letter-spacing:.05em;">BATAM AERO TECHNIC</span>
+                                    <span style="display:inline-block;padding:.18rem .45rem;border-radius:.3rem;background:#ef4444;color:#fff;font-size:.68rem;font-weight:800;letter-spacing:.05em;">BATAM AERO TECHNIC</span>
                                     <span style="font-size:.72rem;font-weight:700;color:#475569;">CLUSTER CABIN MAINTENANCE</span>
                                 </div>
                                 <div class="as-doc-title">Lembar Inventaris Aset Operasional</div>
@@ -1857,7 +1857,7 @@
                             Cetak
                         </button>
                         @if($canManage && ! $detailRequest->converted_asset_id)
-                            <button type="button" wire:click="convertToActiveAsset({{ $detailRequest->id }})" wire:confirm="Masukkan barang ini ke Database Inventaris Aset?" class="mod-btn-primary" style="background:#3A4EFB;">
+                            <button type="button" wire:click="convertToActiveAsset({{ $detailRequest->id }})" wire:confirm="Masukkan barang ini ke Database Inventaris Aset?" class="mod-btn-primary" style="background:#10b981;">
                                 + Jadi Aset
                             </button>
                         @endif
@@ -2492,7 +2492,7 @@
                             <img src="{{ asset('images/lion-logo.png') }}" alt="Logo Batam Aero Technic" class="as-doc-logo">
                             <div>
                                 <div style="display:flex;align-items:center;gap:.45rem;margin-bottom:.2rem;">
-                                    <span style="display:inline-block;padding:.18rem .45rem;border-radius:.3rem;background:#252943;color:#fff;font-size:.68rem;font-weight:800;letter-spacing:.05em;">BATAM AERO TECHNIC</span>
+                                    <span style="display:inline-block;padding:.18rem .45rem;border-radius:.3rem;background:#ef4444;color:#fff;font-size:.68rem;font-weight:800;letter-spacing:.05em;">BATAM AERO TECHNIC</span>
                                     <span style="font-size:.72rem;font-weight:700;color:#475569;">CLUSTER CABIN MAINTENANCE</span>
                                 </div>
                                 <div class="as-doc-title">Berita Acara Serah Terima Aset</div>

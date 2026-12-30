@@ -6,17 +6,17 @@
         .kd-tabs::-webkit-scrollbar { display:none; }
         .kd-tab { flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); color:var(--cbm-text-muted); border-radius:999px; padding:.4rem .85rem; font-size:.82rem; font-weight:700; cursor:pointer; transition:all .15s; }
         .kd-tab:hover { color:var(--cbm-text); border-color:var(--cbm-blue); }
-        .kd-tab.on { background:var(--cbm-primary, #E3FF3B); color:var(--cbm-primary-text, #17161B); border-color:transparent; font-weight:800; }
-        .cbm-light .kd-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; }
+        .kd-tab.on { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); font-weight:800; }
+        .cbm-light .kd-tab.on { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); }
         .kd-main-tabs { display:flex; gap:.5rem; overflow-x:auto; padding-bottom:.55rem; margin-bottom:1.1rem; border-bottom:1px solid var(--cbm-divider); -webkit-overflow-scrolling:touch; scrollbar-width:none; }
         .kd-main-tabs::-webkit-scrollbar { display:none; }
         .kd-main-tab { flex:0 0 auto; border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg); color:var(--cbm-text-muted); padding:.48rem .95rem; border-radius:999px; font-size:.84rem; font-weight:700; cursor:pointer; transition:all .15s; display:inline-flex; align-items:center; gap:.45rem; }
         .kd-main-tab:hover { background:var(--cbm-nav-hover); color:var(--cbm-text); border-color:var(--cbm-blue); }
-        .kd-main-tab.on { background:var(--cbm-primary, #E3FF3B); color:var(--cbm-primary-text, #17161B); border-color:transparent; font-weight:800; box-shadow:0 2px 10px rgba(210,252,89,.22); }
-        .cbm-light .kd-main-tab.on { background:#17161B; color:#FFFFFF; border-color:#17161B; box-shadow:0 2px 8px rgba(23,22,27,.15); }
+        .kd-main-tab.on { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); font-weight:800; box-shadow:0 2px 10px var(--cbm-blue-glow); }
+        .cbm-light .kd-main-tab.on { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); box-shadow:0 2px 8px rgba(37,41,67,.16); }
         .kd-badge { display:inline-block; font-size:.72rem; padding:.1rem .45rem; border-radius:999px; font-weight:800; background:var(--cbm-bg-subtle); color:var(--cbm-text); }
-        .kd-main-tab.on .kd-badge { background:#17161B; color:var(--cbm-lime, #E3FF3B); }
-        .cbm-light .kd-main-tab.on .kd-badge { background:var(--cbm-lime, #CCF952); color:#17161B; }
+        .kd-main-tab.on .kd-badge { background:rgba(255,255,255,.2); color:#FFFFFF; }
+        .cbm-light .kd-main-tab.on .kd-badge { background:rgba(255,255,255,.2); color:#FFFFFF; }
         .kd-table tbody tr.kd-click { cursor:pointer; }
         .kd-days { display:grid; grid-template-columns:repeat(auto-fill,minmax(5.4rem,1fr)); gap:.4rem; padding:1rem; }
         .kd-day { border-radius:.65rem; padding:.4rem .5rem; font-size:.75rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); }
@@ -25,10 +25,10 @@
         .kd-date-tag { display:inline-block; font-size:.72rem; padding:.12rem .4rem; border-radius:.4rem; background:var(--cbm-input-bg); border:1px solid var(--cbm-input-border); color:var(--cbm-text); margin:.1rem .15rem .1rem 0; }
         .kd-act-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-card-border); background:var(--cbm-input-bg); color:var(--cbm-text); padding:.45rem .85rem; border-radius:999px; font-size:.82rem; font-weight:600; cursor:pointer; transition:all .15s; text-decoration:none; }
         .kd-act-btn:hover { background:var(--cbm-nav-hover); border-color:var(--cbm-blue); color:var(--cbm-text); }
-        .kd-act-btn-primary { background:var(--cbm-primary, #E3FF3B); color:var(--cbm-primary-text, #17161B); border-color:transparent; font-weight:800; }
-        .kd-act-btn-primary:hover { filter:brightness(0.95); background:var(--cbm-primary, #E3FF3B); color:var(--cbm-primary-text, #17161B); border-color:transparent; }
-        .cbm-light .kd-act-btn-primary { background:#17161B; color:#FFFFFF; border-color:#17161B; }
-        .cbm-light .kd-act-btn-primary:hover { background:#2C2B33; color:#FFFFFF; border-color:#2C2B33; filter:none; }
+        .kd-act-btn-primary { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); font-weight:700; }
+        .kd-act-btn-primary:hover { filter:brightness(1.08); background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); }
+        .cbm-light .kd-act-btn-primary { background:var(--cbm-primary); color:var(--cbm-primary-text); border-color:var(--cbm-primary); }
+        .cbm-light .kd-act-btn-primary:hover { background:#32385C; color:#FFFFFF; border-color:#32385C; filter:none; }
         .kd-cell-alert { color:var(--cbm-status-danger-text); font-weight:700; }
         .kd-pager { padding:.75rem 1rem; border-top:1px solid var(--cbm-border-subtle); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem; }
     </style>
@@ -135,7 +135,7 @@
                 </button>
 
                 @if($canImport)
-                    <button type="button" wire:click="openImportModal" class="kd-act-btn" style="background:#33A4FA;color:#fff;border-color:#33A4FA;font-weight:600;" title="Import file spreadsheet attendance (.xlsx, .xls, .csv)">
+                    <button type="button" wire:click="openImportModal" class="kd-act-btn" style="background:var(--cbm-blue-strong);color:#FFFFFF;border-color:var(--cbm-blue-strong);font-weight:600;" title="Import file spreadsheet attendance (.xlsx, .xls, .csv)">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:middle;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                         Import Attendance
                     </button>
@@ -161,7 +161,7 @@
                     <div style="font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:var(--cbm-text-muted);">Today's Daily Attendance Compliance</div>
                     <div style="font-size:.95rem; font-weight:900; color:var(--cbm-text); margin-top:.1rem;">
                         {{ $dailyCompliance['recorded'] }} / {{ $dailyCompliance['scheduled'] }} Recorded
-                        <span style="color:var(--cbm-blue, #3A4EFB);">({{ number_format($dailyCompliance['completion_pct'], 1) }}%)</span>
+                        <span style="color:var(--cbm-blue, #365CF5);">({{ number_format($dailyCompliance['completion_pct'], 1) }}%)</span>
                     </div>
                 </div>
                 <span class="kd-flag" style="background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text);">
@@ -255,7 +255,7 @@
         </div>
 
         @if($summary['assumed'] > 0)
-            <div class="kd-sub" style="margin:-.25rem 0 1rem;color:#33A4FA;">
+            <div class="kd-sub" style="margin:-.25rem 0 1rem;color:#f59e0b;">
                 {{ $summary['assumed'] }} employee(s) have no imported attendance in this period: presence is assumed from the roster, with only roster sick/leave codes counted. Import an attendance file to track lateness accurately.
             </div>
         @endif
@@ -292,7 +292,7 @@
                                     <td>{{ $wb['late'] }}</td>
                                     <td>{{ $wb['sick'] }}</td>
                                     <td>{{ $wb['leave'] }}</td>
-                                    <td style="{{ $wb['absent'] ? 'color:#252943;font-weight:700;' : '' }}">{{ $wb['absent'] }}</td>
+                                    <td style="{{ $wb['absent'] ? 'color:#ef4444;font-weight:700;' : '' }}">{{ $wb['absent'] }}</td>
                                     <td>{{ $wb['man_hours'] ? number_format($wb['man_hours'], 1) : '–' }}</td>
                                 </tr>
                             @endforeach
@@ -316,7 +316,7 @@
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Alpa</span>
-                                    <span class="mcard-stat-v" style="{{ $wb['absent'] ? 'color:#252943;' : '' }}">{{ $wb['absent'] }}</span>
+                                    <span class="mcard-stat-v" style="{{ $wb['absent'] ? 'color:#ef4444;' : '' }}">{{ $wb['absent'] }}</span>
                                 </div>
                             </x-slot:summary>
                             <div class="mcard-dl">
@@ -367,20 +367,20 @@
                                         <strong>{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</strong>
                                     </td>
                                     <td style="text-align:center;"><span class="kd-badge" style="font-size:.8rem;">{{ $bs['people'] ?? 0 }}</span></td>
-                                    <td style="text-align:center;color:#3A4EFB;font-weight:700;">{{ $bs['present'] ?? 0 }}</td>
-                                    <td style="text-align:center;font-weight:700;color:{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? '#252943' : '#64748b' }};">
+                                    <td style="text-align:center;color:#059669;font-weight:700;">{{ $bs['present'] ?? 0 }}</td>
+                                    <td style="text-align:center;font-weight:700;color:{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
                                         {{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}
                                     </td>
-                                    <td style="text-align:center;color:{{ ($bs['sick'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['sick'] ?? 0 }}</td>
-                                    <td style="text-align:center;color:{{ ($bs['leave'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['leave'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($bs['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['sick'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($bs['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['leave'] ?? 0 }}</td>
                                     <td style="text-align:center;color:{{ ($bs['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $bs['permit'] ?? 0 }}</td>
-                                    <td style="text-align:center;color:{{ ($bs['absent'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $bs['absent'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($bs['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $bs['absent'] ?? 0 }}</td>
                                     <td style="text-align:center;color:{{ ($bs['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($bs['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['training'] ?? 0 }}</td>
-                                    <td style="text-align:center;color:{{ ($bs['assessment'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['assessment'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($bs['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($bs['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['assessment'] ?? 0 }}</td>
                                     <td style="text-align:center;">{!! $chip($bs['on_time'] ?? null) !!}</td>
                                     <td style="text-align:center;">
                                         @if($supervisorFilter === $bs['supervisor'])
-                                            <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#252943;color:#fff;border-color:#252943;">
+                                            <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
                                                 ✕ Reset
                                             </button>
                                         @else
@@ -396,8 +396,8 @@
                             <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
                                 <td style="text-align:left;">TOTAL</td>
                                 <td style="text-align:center;">{{ $bySupervisor->sum('people') }}</td>
-                                <td style="text-align:center;color:#3A4EFB;">{{ $bySupervisor->sum('present') }}</td>
-                                <td style="text-align:center;color:{{ $bySupervisor->sum('not_present') > 0 ? '#252943' : 'inherit' }};">{{ $bySupervisor->sum('not_present') }}</td>
+                                <td style="text-align:center;color:#059669;">{{ $bySupervisor->sum('present') }}</td>
+                                <td style="text-align:center;color:{{ $bySupervisor->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $bySupervisor->sum('not_present') }}</td>
                                 <td style="text-align:center;">{{ $bySupervisor->sum('sick') }}</td>
                                 <td style="text-align:center;">{{ $bySupervisor->sum('leave') }}</td>
                                 <td style="text-align:center;">{{ $bySupervisor->sum('permit') }}</td>
@@ -421,11 +421,11 @@
                             <x-slot:summary>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Hadir</span>
-                                    <span class="mcard-stat-v" style="color:#3A4EFB;">{{ $bs['present'] ?? 0 }}</span>
+                                    <span class="mcard-stat-v" style="color:#059669;">{{ $bs['present'] ?? 0 }}</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Tdk Hadir</span>
-                                    <span class="mcard-stat-v" style="{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? 'color:#252943;' : '' }}">{{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}</span>
+                                    <span class="mcard-stat-v" style="{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? 'color:#ef4444;' : '' }}">{{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">TR / ASM</span>
@@ -436,11 +436,11 @@
                                 <div class="mcard-kv"><span class="mcard-k">Sakit — S</span><span class="mcard-v">{{ $bs['sick'] ?? 0 }}</span></div>
                                 <div class="mcard-kv"><span class="mcard-k">Cuti — C</span><span class="mcard-v">{{ $bs['leave'] ?? 0 }}</span></div>
                                 <div class="mcard-kv"><span class="mcard-k">Izin — I</span><span class="mcard-v">{{ $bs['permit'] ?? 0 }}</span></div>
-                                <div class="mcard-kv"><span class="mcard-k">Alpa — A</span><span class="mcard-v" style="{{ ($bs['absent'] ?? 0) > 0 ? 'color:#252943;' : '' }}">{{ $bs['absent'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Alpa — A</span><span class="mcard-v" style="{{ ($bs['absent'] ?? 0) > 0 ? 'color:#ef4444;' : '' }}">{{ $bs['absent'] ?? 0 }}</span></div>
                             </div>
                             <x-slot:actions>
                                 @if($supervisorFilter === $bs['supervisor'])
-                                    <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="background:#252943;color:#fff;border-color:#252943;">✕ Reset Filter</button>
+                                    <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
                                 @else
                                     <button type="button" wire:click="$set('supervisorFilter', '{{ $bs['supervisor'] === 'TANPA ATASAN' ? '' : $bs['supervisor'] }}')" class="kd-act-btn">Filter Tim Ini</button>
                                 @endif
@@ -483,20 +483,20 @@
                                         <strong style="color:var(--cbm-accent);font-size:.9rem;">{{ $b['station'] }}</strong>
                                     </td>
                                     <td style="text-align:center;"><span class="kd-badge" style="font-size:.8rem;">{{ $b['people'] ?? 0 }}</span></td>
-                                    <td style="text-align:center;color:#3A4EFB;font-weight:700;">{{ $b['present'] ?? 0 }}</td>
-                                    <td style="text-align:center;font-weight:700;color:{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? '#252943' : '#64748b' }};">
+                                    <td style="text-align:center;color:#059669;font-weight:700;">{{ $b['present'] ?? 0 }}</td>
+                                    <td style="text-align:center;font-weight:700;color:{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
                                         {{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}
                                     </td>
-                                    <td style="text-align:center;color:{{ ($b['sick'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['sick'] ?? 0 }}</td>
-                                    <td style="text-align:center;color:{{ ($b['leave'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['leave'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($b['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['sick'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($b['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['leave'] ?? 0 }}</td>
                                     <td style="text-align:center;color:{{ ($b['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $b['permit'] ?? 0 }}</td>
-                                    <td style="text-align:center;color:{{ ($b['absent'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $b['absent'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($b['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $b['absent'] ?? 0 }}</td>
                                     <td style="text-align:center;color:{{ ($b['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($b['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['training'] ?? 0 }}</td>
-                                    <td style="text-align:center;color:{{ ($b['assessment'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['assessment'] ?? 0 }}</td>
+                                    <td style="text-align:center;color:{{ ($b['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($b['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['assessment'] ?? 0 }}</td>
                                     <td style="text-align:center;">{!! $chip($b['on_time'] ?? null) !!}</td>
                                     <td style="text-align:center;">
                                         @if($station === $b['station'])
-                                            <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#252943;color:#fff;border-color:#252943;">
+                                            <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
                                                 ✕ Reset
                                             </button>
                                         @else
@@ -512,8 +512,8 @@
                             <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
                                 <td style="text-align:left;">TOTAL</td>
                                 <td style="text-align:center;">{{ $byStation->sum('people') }}</td>
-                                <td style="text-align:center;color:#3A4EFB;">{{ $byStation->sum('present') }}</td>
-                                <td style="text-align:center;color:{{ $byStation->sum('not_present') > 0 ? '#252943' : 'inherit' }};">{{ $byStation->sum('not_present') }}</td>
+                                <td style="text-align:center;color:#059669;">{{ $byStation->sum('present') }}</td>
+                                <td style="text-align:center;color:{{ $byStation->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $byStation->sum('not_present') }}</td>
                                 <td style="text-align:center;">{{ $byStation->sum('sick') }}</td>
                                 <td style="text-align:center;">{{ $byStation->sum('leave') }}</td>
                                 <td style="text-align:center;">{{ $byStation->sum('permit') }}</td>
@@ -537,11 +537,11 @@
                             <x-slot:summary>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Hadir</span>
-                                    <span class="mcard-stat-v" style="color:#3A4EFB;">{{ $b['present'] ?? 0 }}</span>
+                                    <span class="mcard-stat-v" style="color:#059669;">{{ $b['present'] ?? 0 }}</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Tdk Hadir</span>
-                                    <span class="mcard-stat-v" style="{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? 'color:#252943;' : '' }}">{{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}</span>
+                                    <span class="mcard-stat-v" style="{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? 'color:#ef4444;' : '' }}">{{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">TR / ASM</span>
@@ -552,11 +552,11 @@
                                 <div class="mcard-kv"><span class="mcard-k">Sakit — S</span><span class="mcard-v">{{ $b['sick'] ?? 0 }}</span></div>
                                 <div class="mcard-kv"><span class="mcard-k">Cuti — C</span><span class="mcard-v">{{ $b['leave'] ?? 0 }}</span></div>
                                 <div class="mcard-kv"><span class="mcard-k">Izin — I</span><span class="mcard-v">{{ $b['permit'] ?? 0 }}</span></div>
-                                <div class="mcard-kv"><span class="mcard-k">Alpa — A</span><span class="mcard-v" style="{{ ($b['absent'] ?? 0) > 0 ? 'color:#252943;' : '' }}">{{ $b['absent'] ?? 0 }}</span></div>
+                                <div class="mcard-kv"><span class="mcard-k">Alpa — A</span><span class="mcard-v" style="{{ ($b['absent'] ?? 0) > 0 ? 'color:#ef4444;' : '' }}">{{ $b['absent'] ?? 0 }}</span></div>
                             </div>
                             <x-slot:actions>
                                 @if($station === $b['station'])
-                                    <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="background:#252943;color:#fff;border-color:#252943;">✕ Reset Filter</button>
+                                    <button type="button" wire:click="$set('station', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
                                 @else
                                     <button type="button" wire:click="$set('station', '{{ $b['station'] }}')" class="kd-act-btn">Filter STA {{ $b['station'] }}</button>
                                 @endif
@@ -615,7 +615,7 @@
                                     <td>{{ $r['late'] }}@if($r['late_minutes']) <span class="kd-sub">({{ $r['late_minutes'] }}m)</span>@endif</td>
                                     <td>{{ $r['sick'] }}</td>
                                     <td>{{ $r['leave'] }}</td>
-                                    <td style="{{ $r['absent'] ? 'color:#252943;font-weight:700;' : '' }}">{{ $r['absent'] }}</td>
+                                    <td style="{{ $r['absent'] ? 'color:#ef4444;font-weight:700;' : '' }}">{{ $r['absent'] }}</td>
                                     <td>{{ $r['man_hours'] ? number_format($r['man_hours'], 1) : '–' }}</td>
                                     <td style="text-align:left;white-space:normal;min-width:11rem;">
                                         @foreach($r['flags'] as $f)
@@ -660,7 +660,7 @@
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Alpa</span>
-                                    <span class="mcard-stat-v" style="{{ $r['absent'] ? 'color:#252943;' : '' }}">{{ $r['absent'] }}</span>
+                                    <span class="mcard-stat-v" style="{{ $r['absent'] ? 'color:#ef4444;' : '' }}">{{ $r['absent'] }}</span>
                                 </div>
                             </x-slot:summary>
                             <div class="mcard-dl">
@@ -728,7 +728,7 @@
                 <div class="v">{{ $bySupervisor->sum('sick') }} / {{ $bySupervisor->sum('leave') }}</div>
                 <div class="s">Sakit: {{ $bySupervisor->sum('sick') }}d · Cuti: {{ $bySupervisor->sum('leave') }}d</div>
             </div>
-            <div class="kd-card" style="--tone: #3A4EFB">
+            <div class="kd-card" style="--tone: #8b5cf6">
                 <div class="t">Training &amp; Assessment</div>
                 <div class="v">{{ $bySupervisor->sum('training') }} / {{ $bySupervisor->sum('assessment') }}</div>
                 <div class="s">TR: {{ $bySupervisor->sum('training') }} · ASM: {{ $bySupervisor->sum('assessment') }}</div>
@@ -771,20 +771,20 @@
                                     <strong style="font-size:.88rem;">{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</strong>
                                 </td>
                                 <td style="text-align:center;"><span class="kd-badge" style="font-size:.82rem;">{{ $bs['people'] ?? 0 }}</span></td>
-                                <td style="text-align:center;color:#3A4EFB;font-weight:700;">{{ $bs['present'] ?? 0 }}</td>
-                                <td style="text-align:center;font-weight:700;color:{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? '#252943' : '#64748b' }};">
+                                <td style="text-align:center;color:#059669;font-weight:700;">{{ $bs['present'] ?? 0 }}</td>
+                                <td style="text-align:center;font-weight:700;color:{{ ($bs['not_present'] ?? ($bs['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
                                     {{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}
                                 </td>
-                                <td style="text-align:center;color:{{ ($bs['sick'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['sick'] ?? 0 }}</td>
-                                <td style="text-align:center;color:{{ ($bs['leave'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['leave'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($bs['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['sick'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($bs['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['leave'] ?? 0 }}</td>
                                 <td style="text-align:center;color:{{ ($bs['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $bs['permit'] ?? 0 }}</td>
-                                <td style="text-align:center;color:{{ ($bs['absent'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $bs['absent'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($bs['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $bs['absent'] ?? 0 }}</td>
                                 <td style="text-align:center;color:{{ ($bs['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($bs['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['training'] ?? 0 }}</td>
-                                <td style="text-align:center;color:{{ ($bs['assessment'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($bs['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['assessment'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($bs['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($bs['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $bs['assessment'] ?? 0 }}</td>
                                 <td style="text-align:center;">{!! $chip($bs['on_time'] ?? null) !!}</td>
                                 <td style="text-align:center;">
                                     @if($supervisorFilter === $bs['supervisor'])
-                                        <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#252943;color:#fff;border-color:#252943;">
+                                        <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="padding:.2rem .5rem;font-size:.72rem;background:#ef4444;color:#fff;border-color:#ef4444;">
                                             ✕ Reset
                                         </button>
                                     @else
@@ -802,8 +802,8 @@
                         <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
                             <td style="text-align:left;">TOTAL</td>
                             <td style="text-align:center;">{{ $bySupervisor->sum('people') }}</td>
-                            <td style="text-align:center;color:#3A4EFB;">{{ $bySupervisor->sum('present') }}</td>
-                            <td style="text-align:center;color:{{ $bySupervisor->sum('not_present') > 0 ? '#252943' : 'inherit' }};">{{ $bySupervisor->sum('not_present') }}</td>
+                            <td style="text-align:center;color:#059669;">{{ $bySupervisor->sum('present') }}</td>
+                            <td style="text-align:center;color:{{ $bySupervisor->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $bySupervisor->sum('not_present') }}</td>
                             <td style="text-align:center;">{{ $bySupervisor->sum('sick') }}</td>
                             <td style="text-align:center;">{{ $bySupervisor->sum('leave') }}</td>
                             <td style="text-align:center;">{{ $bySupervisor->sum('permit') }}</td>
@@ -823,7 +823,7 @@
                         <x-slot:title>{{ $bs['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bs['supervisor'] }}</x-slot:title>
                         <x-slot:badge>{!! $chip($bs['on_time'] ?? null) !!}</x-slot:badge>
                         <x-slot:summary>
-                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ $bs['present'] ?? 0 }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#059669;">{{ $bs['present'] ?? 0 }}</span></div>
                             <div class="mcard-stat"><span class="mcard-stat-k">Tdk Hadir</span><span class="mcard-stat-v">{{ $bs['not_present'] ?? ($bs['total_not_present'] ?? 0) }}</span></div>
                             <div class="mcard-stat"><span class="mcard-stat-k">TR / ASM</span><span class="mcard-stat-v">{{ $bs['training'] ?? 0 }} / {{ $bs['assessment'] ?? 0 }}</span></div>
                         </x-slot:summary>
@@ -835,7 +835,7 @@
                         </div>
                         <x-slot:actions>
                             @if($supervisorFilter === $bs['supervisor'])
-                                <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="background:#252943;color:#fff;border-color:#252943;">✕ Reset Filter</button>
+                                <button type="button" wire:click="$set('supervisorFilter', '')" class="kd-act-btn" style="background:#ef4444;color:#fff;border-color:#ef4444;">✕ Reset Filter</button>
                             @else
                                 <button type="button" wire:click="$set('supervisorFilter', '{{ $bs['supervisor'] === 'TANPA ATASAN' ? '' : $bs['supervisor'] }}')" class="kd-act-btn">Filter</button>
                             @endif
@@ -878,16 +878,16 @@
                                     <strong style="color:var(--cbm-accent);font-size:.95rem;">{{ $b['station'] }}</strong>
                                 </td>
                                 <td style="text-align:center;"><span class="kd-badge" style="font-size:.82rem;">{{ $b['people'] ?? 0 }}</span></td>
-                                <td style="text-align:center;color:#3A4EFB;font-weight:700;">{{ $b['present'] ?? 0 }}</td>
-                                <td style="text-align:center;font-weight:700;color:{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? '#252943' : '#64748b' }};">
+                                <td style="text-align:center;color:#059669;font-weight:700;">{{ $b['present'] ?? 0 }}</td>
+                                <td style="text-align:center;font-weight:700;color:{{ ($b['not_present'] ?? ($b['total_not_present'] ?? 0)) > 0 ? '#ef4444' : '#64748b' }};">
                                     {{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}
                                 </td>
-                                <td style="text-align:center;color:{{ ($b['sick'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['sick'] ?? 0 }}</td>
-                                <td style="text-align:center;color:{{ ($b['leave'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['leave'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['sick'] ?? 0) > 0 ? '#ef4444' : 'inherit' }};font-weight:{{ ($b['sick'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['sick'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['leave'] ?? 0) > 0 ? '#d97706' : 'inherit' }};font-weight:{{ ($b['leave'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['leave'] ?? 0 }}</td>
                                 <td style="text-align:center;color:{{ ($b['permit'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};">{{ $b['permit'] ?? 0 }}</td>
-                                <td style="text-align:center;color:{{ ($b['absent'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $b['absent'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['absent'] ?? 0) > 0 ? '#dc2626' : 'inherit' }};font-weight:{{ ($b['absent'] ?? 0) > 0 ? '800' : 'normal' }};">{{ $b['absent'] ?? 0 }}</td>
                                 <td style="text-align:center;color:{{ ($b['training'] ?? 0) > 0 ? '#2563eb' : 'inherit' }};font-weight:{{ ($b['training'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['training'] ?? 0 }}</td>
-                                <td style="text-align:center;color:{{ ($b['assessment'] ?? 0) > 0 ? '#252943' : 'inherit' }};font-weight:{{ ($b['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['assessment'] ?? 0 }}</td>
+                                <td style="text-align:center;color:{{ ($b['assessment'] ?? 0) > 0 ? '#7c3aed' : 'inherit' }};font-weight:{{ ($b['assessment'] ?? 0) > 0 ? '700' : 'normal' }};">{{ $b['assessment'] ?? 0 }}</td>
                                 <td style="text-align:center;">{!! $chip($b['on_time'] ?? null) !!}</td>
                                 <td style="text-align:center;">
                                     @if($station === $b['station'])
@@ -909,8 +909,8 @@
                         <tr style="font-weight:800;background:var(--cbm-input-bg);border-top:2px solid var(--cbm-card-border);">
                             <td style="text-align:left;">TOTAL</td>
                             <td style="text-align:center;">{{ $byStation->sum('people') }}</td>
-                            <td style="text-align:center;color:#3A4EFB;">{{ $byStation->sum('present') }}</td>
-                            <td style="text-align:center;color:{{ $byStation->sum('not_present') > 0 ? '#252943' : 'inherit' }};">{{ $byStation->sum('not_present') }}</td>
+                            <td style="text-align:center;color:#059669;">{{ $byStation->sum('present') }}</td>
+                            <td style="text-align:center;color:{{ $byStation->sum('not_present') > 0 ? '#ef4444' : 'inherit' }};">{{ $byStation->sum('not_present') }}</td>
                             <td style="text-align:center;">{{ $byStation->sum('sick') }}</td>
                             <td style="text-align:center;">{{ $byStation->sum('leave') }}</td>
                             <td style="text-align:center;">{{ $byStation->sum('permit') }}</td>
@@ -930,7 +930,7 @@
                         <x-slot:title>Station {{ $b['station'] }}</x-slot:title>
                         <x-slot:badge>{!! $chip($b['on_time'] ?? null) !!}</x-slot:badge>
                         <x-slot:summary>
-                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ $b['present'] ?? 0 }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#059669;">{{ $b['present'] ?? 0 }}</span></div>
                             <div class="mcard-stat"><span class="mcard-stat-k">Tdk Hadir</span><span class="mcard-stat-v">{{ $b['not_present'] ?? ($b['total_not_present'] ?? 0) }}</span></div>
                             <div class="mcard-stat"><span class="mcard-stat-k">TR / ASM</span><span class="mcard-stat-v">{{ $b['training'] ?? 0 }} / {{ $b['assessment'] ?? 0 }}</span></div>
                         </x-slot:summary>
@@ -986,12 +986,12 @@
                                 </td>
                                 <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $bss['station'] }}</strong></td>
                                 <td style="text-align:center;"><span class="kd-badge">{{ $bss['people'] }}</span></td>
-                                <td style="text-align:center;color:#3A4EFB;font-weight:700;">{{ $bss['present'] }}</td>
-                                <td style="text-align:center;font-weight:700;color:{{ ($bss['not_present'] ?? 0) > 0 ? '#252943' : '#64748b' }};">{{ $bss['not_present'] ?? 0 }}</td>
+                                <td style="text-align:center;color:#059669;font-weight:700;">{{ $bss['present'] }}</td>
+                                <td style="text-align:center;font-weight:700;color:{{ ($bss['not_present'] ?? 0) > 0 ? '#ef4444' : '#64748b' }};">{{ $bss['not_present'] ?? 0 }}</td>
                                 <td style="text-align:center;">{{ $bss['sick'] }}</td>
                                 <td style="text-align:center;">{{ $bss['leave'] }}</td>
                                 <td style="text-align:center;">{{ $bss['permit'] }}</td>
-                                <td style="text-align:center;color:{{ $bss['absent'] > 0 ? '#252943' : 'inherit' }};">{{ $bss['absent'] }}</td>
+                                <td style="text-align:center;color:{{ $bss['absent'] > 0 ? '#ef4444' : 'inherit' }};">{{ $bss['absent'] }}</td>
                                 <td style="text-align:center;">{{ $bss['training'] }}</td>
                                 <td style="text-align:center;">{{ $bss['assessment'] }}</td>
                                 <td style="text-align:center;">{!! $chip($bss['on_time']) !!}</td>
@@ -1012,7 +1012,7 @@
                         <x-slot:title>{{ $bss['supervisor'] === 'TANPA ATASAN' ? 'TANPA ATASAN' : 'Under ' . $bss['supervisor'] }}</x-slot:title>
                         <x-slot:badge>{!! $chip($bss['on_time']) !!}</x-slot:badge>
                         <x-slot:summary>
-                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#3A4EFB;">{{ $bss['present'] }}</span></div>
+                            <div class="mcard-stat"><span class="mcard-stat-k">Hadir</span><span class="mcard-stat-v" style="color:#059669;">{{ $bss['present'] }}</span></div>
                             <div class="mcard-stat"><span class="mcard-stat-k">Tdk Hadir</span><span class="mcard-stat-v">{{ $bss['not_present'] ?? 0 }}</span></div>
                             <div class="mcard-stat"><span class="mcard-stat-k">TR / ASM</span><span class="mcard-stat-v">{{ $bss['training'] }} / {{ $bss['assessment'] }}</span></div>
                         </x-slot:summary>
@@ -1089,7 +1089,7 @@
                                     <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $s['station'] }}</strong></td>
                                     <td style="text-align:left;" class="kd-sub">{{ $s['position'] }}</td>
                                     <td style="text-align:left;" class="kd-sub">{{ $s['team'] }}</td>
-                                    <td style="font-weight:700;color:{{ $s['exceeded_limit'] ? '#252943' : 'inherit' }};">
+                                    <td style="font-weight:700;color:{{ $s['exceeded_limit'] ? '#ef4444' : 'inherit' }};">
                                         {{ $s['count'] }} day(s)
                                     </td>
                                     <td style="text-align:left;max-width:20rem;white-space:normal;">
@@ -1148,7 +1148,7 @@
                             <x-slot:summary>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Total Sakit</span>
-                                    <span class="mcard-stat-v" style="color:{{ $s['exceeded_limit'] ? '#252943' : 'var(--cbm-text)' }};">{{ $s['count'] }} day(s)</span>
+                                    <span class="mcard-stat-v" style="color:{{ $s['exceeded_limit'] ? '#ef4444' : 'var(--cbm-text)' }};">{{ $s['count'] }} day(s)</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Atasan</span>
@@ -1249,7 +1249,7 @@
                                     <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $c['station'] }}</strong></td>
                                     <td style="text-align:left;" class="kd-sub">{{ $c['position'] }}</td>
                                     <td style="text-align:left;" class="kd-sub">{{ $c['team'] }}</td>
-                                    <td style="font-weight:700;color:{{ $c['exceeded_limit'] ? '#33A4FA' : 'inherit' }};">
+                                    <td style="font-weight:700;color:{{ $c['exceeded_limit'] ? '#f59e0b' : 'inherit' }};">
                                         {{ $c['count'] }} day(s)
                                     </td>
                                     <td style="text-align:left;max-width:20rem;white-space:normal;">
@@ -1308,7 +1308,7 @@
                             <x-slot:summary>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Total Cuti</span>
-                                    <span class="mcard-stat-v" style="color:{{ $c['exceeded_limit'] ? '#33A4FA' : 'var(--cbm-text)' }};">{{ $c['count'] }} day(s)</span>
+                                    <span class="mcard-stat-v" style="color:{{ $c['exceeded_limit'] ? '#f59e0b' : 'var(--cbm-text)' }};">{{ $c['count'] }} day(s)</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Atasan</span>
@@ -1404,12 +1404,12 @@
                                     <td style="text-align:left;"><strong style="color:var(--cbm-accent);">{{ $a['station'] }}</strong></td>
                                     <td style="text-align:left;" class="kd-sub">{{ $a['position'] }}</td>
                                     <td style="text-align:left;" class="kd-sub">{{ $a['team'] }}</td>
-                                    <td style="font-weight:700;color:#252943;">
+                                    <td style="font-weight:700;color:#ef4444;">
                                         {{ $a['count'] }} day(s)
                                     </td>
                                     <td style="text-align:left;max-width:20rem;white-space:normal;">
                                         @foreach($a['dates'] as $dt)
-                                            <span class="kd-date-tag" style="border-color:#252943;color:#252943;">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
+                                            <span class="kd-date-tag" style="border-color:#ef4444;color:#ef4444;">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
                                         @endforeach
                                     </td>
                                     <td style="text-align:left;white-space:normal;max-width:16rem;">
@@ -1453,7 +1453,7 @@
                             <x-slot:summary>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Total Alpa</span>
-                                    <span class="mcard-stat-v" style="color:#252943;">{{ $a['count'] }} day(s)</span>
+                                    <span class="mcard-stat-v" style="color:#ef4444;">{{ $a['count'] }} day(s)</span>
                                 </div>
                                 <div class="mcard-stat">
                                     <span class="mcard-stat-k">Atasan</span>
@@ -1467,7 +1467,7 @@
                                     <span class="mcard-k">Tanggal Alpa</span>
                                     <span class="mcard-v">
                                         @foreach($a['dates'] as $dt)
-                                            <span class="kd-date-tag" style="border-color:#252943;color:#252943;">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
+                                            <span class="kd-date-tag" style="border-color:#ef4444;color:#ef4444;">{{ \Carbon\Carbon::parse($dt)->format('d M') }}</span>
                                         @endforeach
                                     </span>
                                 </div>
@@ -1646,7 +1646,7 @@
                             <b>{{ $rec->work_date->format('d M') }}</b>
                             <span style="color:{{ $tones[$tone] }};font-weight:700;">{{ $rec->status_code }}</span>
                             @if($rec->clock_in)<span class="kd-sub"> {{ $rec->clock_in }}{{ $rec->clock_out ? '–'.$rec->clock_out : '' }}</span>@endif
-                            @if($rec->late_minutes)<div style="color:#33A4FA;">+{{ $rec->late_minutes }}m</div>@endif
+                            @if($rec->late_minutes)<div style="color:#f59e0b;">+{{ $rec->late_minutes }}m</div>@endif
                             @if($rec->notes)<div class="kd-sub" style="font-size:.68rem;">{{ $rec->notes }}</div>@endif
                         </div>
                     @endforeach
@@ -1755,12 +1755,12 @@
             <div x-data="{ fileName: '' }" style="border:2px dashed var(--cbm-input-border, #cbd5e1); border-radius:.75rem; padding:1.75rem 1.25rem; text-align:center; background:var(--cbm-input-bg, #f8fafc); position:relative; cursor:pointer;">
                 <input type="file" wire:model="file" accept=".xlsx,.xls,.csv" @change="fileName = $event.target.files[0]?.name || ''" style="position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer;" aria-label="Attendance spreadsheet">
                 <div style="pointer-events:none;">
-                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="margin:0 auto .5rem; color:var(--cbm-blue, #33A4FA);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" style="margin:0 auto .5rem; color:var(--cbm-blue, #5B7FFF);"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
                     <div style="font-weight:700; font-size:.9rem; color:var(--cbm-text);" x-text="fileName ? fileName : 'Klik atau seret file spreadsheet ke sini'">Klik atau seret file spreadsheet ke sini</div>
                     <div style="font-size:.78rem; color:var(--cbm-text-muted); margin-top:.35rem;">Format didukung: .xlsx, .xls, .csv (Maks. 20MB)</div>
                 </div>
             </div>
-            <div style="font-size:.78rem; color:var(--cbm-text-muted); line-height:1.45; background:rgba(58,78,251,0.06); padding:.75rem 1rem; border-radius:.5rem; border-left:3px solid #33A4FA;">
+            <div style="font-size:.78rem; color:var(--cbm-text-muted); line-height:1.45; background:rgba(58,78,251,0.06); padding:.75rem 1rem; border-radius:.5rem; border-left:3px solid #5B7FFF;">
                 <strong>Ketentuan format data:</strong><br>
                 Mendukung format list (NIK/ID, Tanggal, Status, Jam Masuk/Pulang) atau format matriks karyawan & tanggal. Keterlambatan dihitung otomatis terhadap shift roster terjadwal.
             </div>

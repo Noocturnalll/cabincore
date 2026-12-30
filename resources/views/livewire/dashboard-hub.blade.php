@@ -112,7 +112,7 @@
                 {{-- Modal Header --}}
                 <div class="cbm-modal-header">
                     <div>
-                        <div style="font-size:.68rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--cbm-blue, #33A4FA);">Executive Dashboard Export</div>
+                        <div style="font-size:.68rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:var(--cbm-blue, #5B7FFF);">Executive Dashboard Export</div>
                         <h3 class="cbm-modal-title" style="margin:.15rem 0 .12rem;">Export Laporan Terstruktur</h3>
                         <p class="cbm-modal-subtitle" style="margin:0;">Dilengkapi grafik ringkas, analisis performa, dan rekomendasi tindak lanjut.</p>
                     </div>
@@ -136,7 +136,7 @@
                                 <button
                                     type="button"
                                     wire:click="$set('exportPeriod', '{{ $pKey }}')"
-                                    style="text-align:left; padding:.6rem .7rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportPeriod === $pKey ? 'var(--cbm-blue, #33A4FA)' : 'var(--cbm-border)' }}; background:{{ $exportPeriod === $pKey ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                                    style="text-align:left; padding:.6rem .7rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportPeriod === $pKey ? 'var(--cbm-blue, #5B7FFF)' : 'var(--cbm-border)' }}; background:{{ $exportPeriod === $pKey ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
                                 >
                                     <div style="font-size:.82rem; font-weight:800;">{{ $pTitle }}</div>
                                     <div style="font-size:.69rem; color:var(--cbm-text-muted);">{{ $pSub }}</div>
@@ -175,7 +175,7 @@
                         </div>
                         <div style="text-align:right;">
                             <div style="font-size:.66rem; font-weight:700; text-transform:uppercase; color:var(--cbm-text-muted);">Rentang Aktif</div>
-                            <div style="font-size:.82rem; font-weight:800; color:var(--cbm-blue, #33A4FA);">{{ $exportPeriodPreview }}</div>
+                            <div style="font-size:.82rem; font-weight:800; color:var(--cbm-blue, #5B7FFF);">{{ $exportPeriodPreview }}</div>
                         </div>
                     </div>
 
@@ -186,14 +186,14 @@
                             <button
                                 type="button"
                                 @if($canFullMatrix) wire:click="$set('exportFormat', 'pptx_full')" @else disabled @endif
-                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; font-family:inherit; cursor:{{ $canFullMatrix ? 'pointer' : 'not-allowed' }}; opacity:{{ $canFullMatrix ? '1' : '.52' }}; border:1.5px solid {{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-success, #33A4FA)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-success-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; font-family:inherit; cursor:{{ $canFullMatrix ? 'pointer' : 'not-allowed' }}; opacity:{{ $canFullMatrix ? '1' : '.52' }}; border:1.5px solid {{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-success, #3DDC97)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_full' && $canFullMatrix ? 'var(--cbm-status-success-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
                             >
                                 <div>
                                     <div style="font-size:.85rem; font-weight:800;">PPTX CBM Monthly Reported (UPGRO Lengkap)</div>
                                     <div style="font-size:.73rem; color:var(--cbm-text-muted);">Format resmi UPGRO lengkap: Cover, TOC, grafik AOC &amp; Kuartal, matriks JAN–DES, Daily Check, Fumigasi, Risk, Manpower &amp; 5R.</div>
                                 </div>
                                 @if($canFullMatrix)
-                                    <span style="font-size:.66rem; font-weight:800; padding:.18rem .52rem; border-radius:999px; background:var(--cbm-lime, #E3FF3B); color:var(--cbm-lime-text, #17161B); white-space:nowrap;">Rekomendasi Monthly</span>
+                                    <span style="font-size:.66rem; font-weight:800; padding:.18rem .52rem; border-radius:999px; background:var(--cbm-lime, #D2FC59); color:var(--cbm-lime-text, #17161B); white-space:nowrap;">Rekomendasi Monthly</span>
                                 @else
                                     <span style="font-size:.66rem; font-weight:700; padding:.18rem .48rem; border-radius:999px; background:var(--cbm-status-neutral-bg); color:var(--cbm-status-neutral-text); white-space:nowrap;">Khusus Monthly/Yearly</span>
                                 @endif
@@ -201,7 +201,7 @@
                             <button
                                 type="button"
                                 wire:click="$set('exportFormat', 'pptx_executive')"
-                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pptx_executive' ? 'var(--cbm-blue, #33A4FA)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_executive' ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pptx_executive' ? 'var(--cbm-blue, #5B7FFF)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pptx_executive' ? 'var(--cbm-status-info-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
                             >
                                 <div>
                                     <div style="font-size:.85rem; font-weight:800;">PPTX Executive Clean (Ringkasan 9 Slide)</div>
@@ -211,7 +211,7 @@
                             <button
                                 type="button"
                                 wire:click="$set('exportFormat', 'pdf')"
-                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pdf' ? 'var(--cbm-status-warning, #33A4FA)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pdf' ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
+                                style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; text-align:left; padding:.72rem .9rem; border-radius:9px; cursor:pointer; font-family:inherit; border:1.5px solid {{ $exportFormat === 'pdf' ? 'var(--cbm-status-warning, #FFB84D)' : 'var(--cbm-border)' }}; background:{{ $exportFormat === 'pdf' ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg)' }}; color:var(--cbm-text);"
                             >
                                 <div>
                                     <div style="font-size:.85rem; font-weight:800;">PDF Executive Report (A4 Landscape)</div>
@@ -226,7 +226,7 @@
                             $covTotal = array_sum($exportCoverage);
                             $covSparse = $covTotal === 0 || ($exportCoverage['wo'] === 0 && $exportCoverage['dmi'] === 0 && $exportCoverage['cleaning'] === 0);
                         @endphp
-                        <div style="padding:.68rem .85rem; border-radius:9px; border:1px solid {{ $covSparse ? 'var(--cbm-status-warning, #33A4FA)' : 'var(--cbm-border)' }}; background:{{ $covSparse ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg-subtle)' }}; font-size:.74rem; color:var(--cbm-text);">
+                        <div style="padding:.68rem .85rem; border-radius:9px; border:1px solid {{ $covSparse ? 'var(--cbm-status-warning, #FFB84D)' : 'var(--cbm-border)' }}; background:{{ $covSparse ? 'var(--cbm-status-warning-bg)' : 'var(--cbm-card-bg-subtle)' }}; font-size:.74rem; color:var(--cbm-text);">
                             <div style="font-weight:800; margin-bottom:.25rem;">
                                 {{ $covSparse ? 'Catatan Ketersediaan Data Periode Ini' : 'Ringkasan Data Periode Ini' }}
                             </div>

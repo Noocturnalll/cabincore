@@ -18,6 +18,15 @@ class AcscFleetService
     /** @var \Illuminate\Database\Eloquent\Collection<int, Aircraft>|null */
     private ?\Illuminate\Database\Eloquent\Collection $aircraftCache = null;
 
+    /** @var array<string, array<string, mixed>>|null */
+    private ?array $resolvedStatusMapCache = null;
+
+    /** @var array<string, array<int, array<string, mixed>>>|null */
+    private ?array $activeFleetByAocCache = null;
+
+    /** @var array<string, array<int, array<string, mixed>>>|null */
+    private ?array $groundedFleetByAocCache = null;
+
     public function __construct(
         protected AcscRotationStatusService $rotationStatusService,
     ) {}
@@ -25,6 +34,9 @@ class AcscFleetService
     public function clearMemoryCache(): void
     {
         $this->aircraftCache = null;
+        $this->resolvedStatusMapCache = null;
+        $this->activeFleetByAocCache = null;
+        $this->groundedFleetByAocCache = null;
         $this->rotationStatusService->clearMemoryCache();
     }
 
@@ -135,6 +147,10 @@ class AcscFleetService
      */
     public function getResolvedStatusMap(): array
     {
+        if ($this->resolvedStatusMapCache !== null) {
+            return $this->resolvedStatusMapCache;
+        }
+
         $map = [];
         foreach ($this->allAircraft() as $a) {
             $regKey = strtoupper(trim((string) $a->registration));
@@ -144,7 +160,7 @@ class AcscFleetService
             $map[$regKey] = $this->rotationStatusService->resolveForAircraft($regKey, $a->status);
         }
 
-        return $map;
+        return $this->resolvedStatusMapCache = $map;
     }
 
     /**
@@ -213,6 +229,10 @@ class AcscFleetService
      */
     public function getActiveFleetByAoc(): array
     {
+        if ($this->activeFleetByAocCache !== null) {
+            return $this->activeFleetByAocCache;
+        }
+
         $byAoc = [];
         foreach (self::AOC_LIST as $aoc) {
             $byAoc[$aoc] = [];
@@ -248,7 +268,7 @@ class AcscFleetService
             }
         }
 
-        return $byAoc;
+        return $this->activeFleetByAocCache = $byAoc;
     }
 
     /**
@@ -259,6 +279,10 @@ class AcscFleetService
      */
     public function getGroundedFleetByAoc(): array
     {
+        if ($this->groundedFleetByAocCache !== null) {
+            return $this->groundedFleetByAocCache;
+        }
+
         $byAoc = [];
         foreach (self::AOC_LIST as $aoc) {
             $byAoc[$aoc] = [];
@@ -294,7 +318,7 @@ class AcscFleetService
             }
         }
 
-        return $byAoc;
+        return $this->groundedFleetByAocCache = $byAoc;
     }
 
     /**

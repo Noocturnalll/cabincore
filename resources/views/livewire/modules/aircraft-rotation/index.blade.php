@@ -6,14 +6,14 @@
         @media (max-width: 960px) { .rot-list { max-height: 18rem; } }
         .rot-item { text-align: left; width: 100%; background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-left: 3.5px solid transparent; border-radius: .875rem; padding: .875rem 1rem; cursor: pointer; font-family: inherit; transition: border-color .2s, background .2s, transform .2s, box-shadow .2s; }
         .rot-item:hover { transform: translateY(-1px); background: var(--cbm-nav-hover); }
-        .rot-item.active { border-color: rgba(53, 91, 245, 0.35); border-left-color: var(--cbm-blue, #3A4EFB); background: rgba(53, 91, 245, 0.08); box-shadow: 0 4px 12px rgba(53, 91, 245, 0.08); }
-        .rot-item.active .rot-title { color: var(--cbm-blue, #3A4EFB); }
+        .rot-item.active { border-color: rgba(53, 91, 245, 0.35); border-left-color: var(--cbm-blue, #355BF5); background: rgba(53, 91, 245, 0.08); box-shadow: 0 4px 12px rgba(53, 91, 245, 0.08); }
+        .rot-item.active .rot-title { color: var(--cbm-blue, #355BF5); }
         .rot-title { font-weight: 700; font-size: .875rem; color: var(--cbm-text); line-height: 1.3; word-break: break-word; }
         .rot-meta { font-size: .72rem; color: var(--cbm-text-muted); margin-top: .25rem; }
         .rot-actions { display: flex; gap: .375rem; margin-top: .625rem; }
         .rot-act { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: .3rem; padding: .35rem .5rem; border-radius: .5rem; font-size: .72rem; font-weight: 700; border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-text); cursor: pointer; text-decoration: none; font-family: inherit; }
         .rot-act:hover { color: var(--cbm-text); background: var(--cbm-nav-hover); }
-        .rot-act.danger { color: #252943; border-color: rgba(239,68,68,.35); }
+        .rot-act.danger { color: #ef4444; border-color: rgba(239,68,68,.35); }
         .rot-act svg { width: .9rem; height: .9rem; }
         .rot-viewer { padding: 0; overflow: hidden; height: calc(100vh - 14rem); min-height: 28rem; display: flex; flex-direction: column; }
         .rot-viewer-bar { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .625rem 1rem; border-bottom: 1px solid var(--cbm-divider); background: var(--cbm-nav-hover); }
@@ -31,19 +31,19 @@
         .rot-tl-strip::-webkit-scrollbar { display:block !important; height:7px !important; width:7px !important; }
         .rot-tl-strip::-webkit-scrollbar-track { background:transparent !important; }
         .rot-tl-strip::-webkit-scrollbar-thumb { background:var(--cbm-border, #34333C) !important; border-radius:999px !important; }
-        .rot-tl-strip::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #3A4EFB) !important; }
+        .rot-tl-strip::-webkit-scrollbar-thumb:hover { background:var(--cbm-blue, #355BF5) !important; }
         .rot-tl-leg { min-width:12rem; flex:0 0 auto; border:1px solid var(--cbm-card-border); border-radius:.7rem; padding:.5rem .65rem; background:var(--cbm-bg-subtle); }
         .rot-tl-leg.is-matched { border-color:rgba(16,185,129,.65); box-shadow:inset 0 0 0 1px rgba(16,185,129,.25); }
         .rot-tl-leg.is-flying { border-color:rgba(53,91,245,.55); background:rgba(53,91,245,.07); }
         .rot-tl-times { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; font-size:.74rem; }
         .rot-track { position:relative; height:.45rem; background:var(--cbm-card-border); border-radius:999px; margin:.6rem 0 .4rem; overflow:visible; }
-        .rot-track-fill { height:100%; background:#3A4EFB; border-radius:999px; transition:width .35s ease; }
-        .rot-plane-marker { position:absolute; top:50%; transform:translate(-50%,-50%); width:1.35rem; height:1.35rem; border-radius:999px; background:#3A4EFB; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(53,91,245,.45); z-index:2; }
+        .rot-track-fill { height:100%; background:#355BF5; border-radius:999px; transition:width .35s ease; }
+        .rot-plane-marker { position:absolute; top:50%; transform:translate(-50%,-50%); width:1.35rem; height:1.35rem; border-radius:999px; background:#355BF5; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(53,91,245,.45); z-index:2; }
         .rot-plane-marker svg { width:.85rem; height:.85rem; transform:rotate(45deg); }
         .rot-gt-chip { flex:0 0 auto; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:.4rem .65rem; border-radius:.65rem; border:1px dashed var(--cbm-card-border); background:var(--cbm-card-bg); font-size:.7rem; color:var(--cbm-text-muted); white-space:nowrap; }
-        .rot-gt-chip.is-ground-now { border-style:solid; border-color:#33A4FA; background:rgba(245,158,11,.12); color:var(--cbm-text); }
+        .rot-gt-chip.is-ground-now { border-style:solid; border-color:#f59e0b; background:rgba(245,158,11,.12); color:var(--cbm-text); }
         .rot-mini-track { position:relative; width:8.5rem; height:.32rem; background:var(--cbm-card-border); border-radius:999px; margin:.35rem 0; }
-        .rot-mini-plane { position:absolute; top:50%; transform:translate(-50%,-50%); width:1rem; height:1rem; border-radius:999px; background:#3A4EFB; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(53,91,245,.45); }
+        .rot-mini-plane { position:absolute; top:50%; transform:translate(-50%,-50%); width:1rem; height:1rem; border-radius:999px; background:#355BF5; color:#fff; display:inline-flex; align-items:center; justify-content:center; box-shadow:0 1px 4px rgba(53,91,245,.45); }
         .rot-mini-plane svg { width:.65rem; height:.65rem; transform:rotate(45deg); }
         .rot-item, .rot-act { touch-action: manipulation; }
         .rot-tl-strip { touch-action: pan-x pan-y; }
@@ -68,7 +68,7 @@
         .rot-radar-legend { position: absolute; bottom: .6rem; left: .6rem; z-index: 500; display: flex; align-items: center; flex-wrap: wrap; gap: .45rem .65rem; background: rgba(23,22,27,.82); color: rgba(255,255,255,.86); border: 1px solid rgba(255,255,255,.12); border-radius: .5rem; padding: .28rem .58rem; font-size: .63rem; font-weight: 700; backdrop-filter: blur(6px); pointer-events: none; }
         .cbm-light .rot-radar-legend { background: rgba(255,255,255,.9); color: #334155; border-color: rgba(23,22,27,.14); }
         .rot-radar-legend-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; margin-right: 3px; vertical-align: middle; }
-        .rot-live-dot { width: 7px; height: 7px; border-radius: 999px; background: #3A4EFB; display: inline-block; margin-right: 4px; animation: rotPulse 1.4s ease-in-out infinite; }
+        .rot-live-dot { width: 7px; height: 7px; border-radius: 999px; background: #10b981; display: inline-block; margin-right: 4px; animation: rotPulse 1.4s ease-in-out infinite; }
         @keyframes rotPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.82); } }
         .rot-radar-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .32rem; margin-top: .5rem; }
         .rot-radar-chip { border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-text-muted); border-radius: 999px; padding: .18rem .56rem; font-size: .68rem; font-weight: 700; cursor: pointer; font-family: inherit; transition: all .14s; white-space: nowrap; }
@@ -198,17 +198,17 @@
         </form>
         <div x-show="uploading" x-cloak style="padding:0 1.5rem 1rem;">
             <div style="height:6px;border-radius:999px;background:var(--cbm-card-border);overflow:hidden;">
-                <div :style="{ width: progress + '%' }" style="height:100%;background:var(--cbm-blue,#3A4EFB);transition:width .2s ease;"></div>
+                <div :style="{ width: progress + '%' }" style="height:100%;background:var(--cbm-blue,#355BF5);transition:width .2s ease;"></div>
             </div>
-            <div style="color:var(--cbm-blue,#3A4EFB);font-size:.75rem;font-weight:700;margin-top:.35rem;">
+            <div style="color:var(--cbm-blue,#355BF5);font-size:.75rem;font-weight:700;margin-top:.35rem;">
                 Sedang mengunggah file ke server: <span x-text="progress + '%'"></span>
             </div>
         </div>
-        <div x-show="ready && !uploading && !importing" x-cloak style="padding:0 1.5rem 1rem;color:var(--cbm-status-success,#3A4EFB);font-size:.78rem;font-weight:700;">
+        <div x-show="ready && !uploading && !importing" x-cloak style="padding:0 1.5rem 1rem;color:var(--cbm-status-success,#10b981);font-size:.78rem;font-weight:700;">
             File siap dirender: <span x-text="readyName"></span>
         </div>
-        <div x-show="uploadError" x-cloak role="alert" style="padding:0 1.5rem 1rem;color:#252943;font-size:.8rem;font-weight:600;" x-text="uploadError"></div>
-        <div x-show="successMessage && !uploadError" x-cloak role="status" style="padding:0 1.5rem 1rem;color:var(--cbm-status-success,#3A4EFB);font-size:.8rem;font-weight:700;" x-text="successMessage"></div>
+        <div x-show="uploadError" x-cloak role="alert" style="padding:0 1.5rem 1rem;color:#ef4444;font-size:.8rem;font-weight:600;" x-text="uploadError"></div>
+        <div x-show="successMessage && !uploadError" x-cloak role="status" style="padding:0 1.5rem 1rem;color:var(--cbm-status-success,#10b981);font-size:.8rem;font-weight:700;" x-text="successMessage"></div>
     </div>
 
     {{-- Flight Radar --}}
@@ -349,7 +349,7 @@
                     <span><i class="rot-radar-legend-dot" style="background:#38bdf8;"></i>&lt;FL200</span>
                     <span><i class="rot-radar-legend-dot" style="background:#3F5FE0;"></i>FL200–340</span>
                     <span><i class="rot-radar-legend-dot" style="background:#a78bfa;"></i>&ge;FL350</span>
-                    <span><i class="rot-radar-legend-dot" style="background:#E3FF3B;"></i>Selected</span>
+                    <span><i class="rot-radar-legend-dot" style="background:#D2FC59;"></i>Selected</span>
                 </div>
             </div>
 
@@ -1015,7 +1015,7 @@
                         @if($lgtExistingCount > 0)
                             &middot; Modul LGT: <strong>{{ $lgtExistingCount }}</strong> baris ({{ $lgtMatchedCount }} cocok)
                             @if($lgtStaleDraftCount > 0)
-                                &middot; <span style="color:#252943;font-weight:700;">{{ $lgtStaleDraftCount }} draft lama non-LGT akan dibersihkan saat Sinkron</span>
+                                &middot; <span style="color:#d97706;font-weight:700;">{{ $lgtStaleDraftCount }} draft lama non-LGT akan dibersihkan saat Sinkron</span>
                             @endif
                         @endif
                     </p>
@@ -1162,7 +1162,7 @@
                     <div class="rot-viewer-actions" style="display:flex;align-items:center;gap:.4rem;flex-shrink:0;">
                         <div style="display:inline-flex;gap:.15rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
                             <button type="button" x-show="hasHtml()" @click="mode = 'excel'" :style="{ background: mode === 'excel' ? '#2563eb' : 'transparent', color: mode === 'excel' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.25rem .6rem;font-size:.72rem;font-weight:700;cursor:pointer;touch-action:manipulation;">Tampilan Excel</button>
-                            <button type="button" @click="mode = 'pdf'" :style="{ background: mode === 'pdf' ? '#252943' : 'transparent', color: mode === 'pdf' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.25rem .6rem;font-size:.72rem;font-weight:700;cursor:pointer;touch-action:manipulation;">Tampilan PDF</button>
+                            <button type="button" @click="mode = 'pdf'" :style="{ background: mode === 'pdf' ? '#dc2626' : 'transparent', color: mode === 'pdf' ? '#fff' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.32rem;padding:.25rem .6rem;font-size:.72rem;font-weight:700;cursor:pointer;touch-action:manipulation;">Tampilan PDF</button>
                         </div>
                         <a :href="current ? src(current) : '#'" target="_blank" rel="noopener" class="rot-act" style="flex:none;padding:.3rem .625rem;">Layar penuh</a>
                     </div>
@@ -1403,9 +1403,9 @@
             window.cbmPlaneDivIcon = function(L, headingDeg, status, isActive, altBand, labelText) {
                 let color = '#3F5FE0';
                 if (isActive) {
-                    color = '#E3FF3B';
+                    color = '#D2FC59';
                 } else if (status === 'on_ground' || altBand === 'ground') {
-                    color = '#33A4FA';
+                    color = '#f59e0b';
                 } else if (altBand === 'low') {
                     color = '#38bdf8';
                 } else if (altBand === 'high') {
@@ -1544,12 +1544,12 @@
                         const isFocused = state.stationFocus && state.stationFocus === ap.code;
                         const pin = L.circleMarker([ap.lat, ap.lon], {
                             radius: isFocused ? 6 : 3.8,
-                            color: isFocused ? '#E3FF3B' : '#3F5FE0',
-                            fillColor: isFocused ? '#E3FF3B' : '#3F5FE0',
+                            color: isFocused ? '#D2FC59' : '#3F5FE0',
+                            fillColor: isFocused ? '#D2FC59' : '#3F5FE0',
                             fillOpacity: isFocused ? 0.95 : 0.85,
                             weight: isFocused ? 2 : 1
                         });
-                        pin.bindTooltip('<span class="cbm-airport-label">' + escHtml — ap.code + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-airport-tooltip' });
+                        pin.bindTooltip('<span class="cbm-airport-label">' + escHtml(ap.code) + '</span>', { permanent: true, direction: 'top', offset: [0, -4], className: 'cbm-airport-tooltip' });
                         pin.on('click', () => {
                             if (state.wire) state.wire.focusRadarAirport(ap.code);
                         });
@@ -1587,7 +1587,7 @@
                     if (Array.isArray(state.trail) && state.trail.length >= 2) {
                         const trailPts = state.trail.filter((p) => p && p.lat != null && p.lon != null).map((p) => [p.lat, p.lon]);
                         if (trailPts.length >= 2) {
-                            L.polyline(trailPts, { color: '#E3FF3B', weight: 2.5, opacity: 0.9 }).addTo(state.routeLayer);
+                            L.polyline(trailPts, { color: '#D2FC59', weight: 2.5, opacity: 0.9 }).addTo(state.routeLayer);
                         }
                     }
 
@@ -1599,14 +1599,14 @@
                             bounds.push(oPt);
                             const flownArc = window.cbmGreatCirclePoints(oPt, pt, 28);
                             L.polyline(flownArc, { color: '#3F5FE0', weight: 2.5, opacity: 0.95 }).addTo(state.routeLayer);
-                            L.circleMarker(oPt, { radius: 5, color: '#3A4EFB', fillColor: '#3A4EFB', fillOpacity: 1, weight: 2 }).bindTooltip(escHtml(state.active.origin || 'ORG')).addTo(state.routeLayer);
+                            L.circleMarker(oPt, { radius: 5, color: '#10B981', fillColor: '#10B981', fillOpacity: 1, weight: 2 }).bindTooltip(escHtml(state.active.origin || 'ORG')).addTo(state.routeLayer);
                         }
                         if (state.active.destination_coords) {
                             const dPt = [state.active.destination_coords.lat, state.active.destination_coords.lon];
                             bounds.push(dPt);
                             const remArc = window.cbmGreatCirclePoints(pt, dPt, 28);
                             L.polyline(remArc, { color: '#94A3B8', weight: 2, dashArray: '6, 6', opacity: 0.85 }).addTo(state.routeLayer);
-                            L.circleMarker(dPt, { radius: 5, color: '#33A4FA', fillColor: '#33A4FA', fillOpacity: 1, weight: 2 }).bindTooltip(escHtml(state.active.destination || 'DST')).addTo(state.routeLayer);
+                            L.circleMarker(dPt, { radius: 5, color: '#F59E0B', fillColor: '#F59E0B', fillOpacity: 1, weight: 2 }).bindTooltip(escHtml(state.active.destination || 'DST')).addTo(state.routeLayer);
                         }
                         const activeLbl = state.showLabels ? escHtml(state.active.registration || state.active.flight_number || '') : '';
                         L.marker(pt, {

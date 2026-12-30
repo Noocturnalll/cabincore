@@ -5,7 +5,7 @@
 
     <div class="mod-stats">
         <div class="mod-stat"><div class="mod-stat-label">Total pengguna</div><div class="mod-stat-value">{{ $totals['all'] }}</div><div class="mod-stat-sub">semua akun</div></div>
-        <div class="mod-stat"><div class="mod-stat-label">Aktif</div><div class="mod-stat-value" style="color:#3A4EFB;">{{ $totals['active'] }}</div><div class="mod-stat-sub">dapat login</div></div>
+        <div class="mod-stat"><div class="mod-stat-label">Aktif</div><div class="mod-stat-value" style="color:#10b981;">{{ $totals['active'] }}</div><div class="mod-stat-sub">dapat login</div></div>
         <div class="mod-stat"><div class="mod-stat-label">Nonaktif</div><div class="mod-stat-value">{{ $totals['inactive'] }}</div><div class="mod-stat-sub">tidak dapat login</div></div>
         <div class="mod-stat"><div class="mod-stat-label">Super Admin</div><div class="mod-stat-value">{{ $totals['admins'] }}</div><div class="mod-stat-sub">akses penuh</div></div>
     </div>
@@ -62,7 +62,7 @@
                         <tr wire:key="user-{{ $user->id }}">
                             <td>
                                 <div style="display:flex;align-items:center;gap:.75rem;">
-                                    <div style="width:2.25rem;height:2.25rem;border-radius:.625rem;background:linear-gradient(135deg,var(--cbm-blue),var(--cbm-purple,#3A4EFB));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;flex-shrink:0;">
+                                    <div style="width:2.25rem;height:2.25rem;border-radius:.625rem;background:linear-gradient(135deg,var(--cbm-blue),var(--cbm-purple,#a855f7));color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:.8rem;flex-shrink:0;">
                                         {{ strtoupper(mb_substr($user->name, 0, 2)) }}
                                     </div>
                                     <div style="min-width:0;">
@@ -79,10 +79,10 @@
                                 @php
                                     $uScope = $userScopeBadges[$user->id] ?? ['label' => 'Lihat: -', 'detail' => 'Default', 'tone' => 'default', 'work_label' => null, 'work_detail' => null, 'work_tone' => null];
                                     $uToneCss = static fn (string $tone): string => match ($tone) {
-                                        'all' => 'background:rgba(16,185,129,.12);color:#3A4EFB;border:1px solid rgba(16,185,129,.3);',
+                                        'all' => 'background:rgba(16,185,129,.12);color:#059669;border:1px solid rgba(16,185,129,.3);',
                                         'custom' => 'background:rgba(59,130,246,.12);color:#2563eb;border:1px solid rgba(59,130,246,.3);',
-                                        'readonly' => 'background:rgba(239,68,68,.12);color:#252943;border:1px solid rgba(239,68,68,.3);',
-                                        default => 'background:rgba(245,158,11,.12);color:#252943;border:1px solid rgba(245,158,11,.3);',
+                                        'readonly' => 'background:rgba(239,68,68,.12);color:#dc2626;border:1px solid rgba(239,68,68,.3);',
+                                        default => 'background:rgba(245,158,11,.12);color:#d97706;border:1px solid rgba(245,158,11,.3);',
                                     };
                                 @endphp
                                 <div style="font-weight:700;">{{ $user->station ?: 'All' }}@if($user->aiec_aoc) <span class="mod-badge-info" style="font-size:.66rem;padding:.08rem .38rem;margin-left:.25rem;">AOC {{ $user->aiec_aoc }}</span>@endif</div>
@@ -136,7 +136,7 @@
                                     <button type="button" wire:click="edit({{ $user->id }})" class="mod-action-btn">Edit</button>
                                     @if($user->id !== auth()->id())
                                         <button type="button" wire:click="resetPassword({{ $user->id }})" wire:confirm="Reset password {{ $user->name }} ke default ({{ $defaultPassword }})?" class="mod-action-btn" title="Reset password ke default">Reset PW</button>
-                                        <button type="button" wire:click="delete({{ $user->id }})" wire:confirm="Hapus pengguna {{ $user->name }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="delete({{ $user->id }})" wire:confirm="Hapus pengguna {{ $user->name }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     @endif
                                 </div>
                             </td>

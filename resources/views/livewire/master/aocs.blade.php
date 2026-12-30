@@ -80,7 +80,7 @@
                                     <div style="display:flex;justify-content:flex-end;gap:.5rem;flex-wrap:wrap;">
                                         <button type="button" wire:click="edit({{ $aoc->id }})" class="mod-action-btn">Edit</button>
                                         <button type="button" wire:click="toggle({{ $aoc->id }})" class="mod-action-btn">{{ $aoc->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                        <button type="button" wire:click="delete({{ $aoc->id }})" wire:confirm="Hapus maskapai {{ $aoc->code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="delete({{ $aoc->id }})" wire:confirm="Hapus maskapai {{ $aoc->code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </div>
                                 </td>
                             @endif

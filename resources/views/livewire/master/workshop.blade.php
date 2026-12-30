@@ -60,7 +60,7 @@
                                     <td style="text-align:right;">
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editCatalog({{ $item->id }})" class="mod-action-btn">Edit</button>
-                                            <button type="button" wire:click="deleteCatalog({{ $item->id }})" wire:confirm="Hapus item katalog ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteCatalog({{ $item->id }})" wire:confirm="Hapus item katalog ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -96,7 +96,7 @@
                                     <td style="text-align:right;">
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editRack({{ $rack->id }})" class="mod-action-btn">Edit</button>
-                                            <button type="button" wire:click="deleteRack({{ $rack->id }})" wire:confirm="Hapus rak {{ $rack->rack_code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteRack({{ $rack->id }})" wire:confirm="Hapus rak {{ $rack->rack_code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif

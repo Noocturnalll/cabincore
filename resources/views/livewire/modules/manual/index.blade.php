@@ -22,10 +22,10 @@
                 </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:.4rem; align-items:center;">
-                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:linear-gradient(135deg,#3A4EFB,#33A4FA); color:#FFFFFF;">
+                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:var(--cbm-status-info-bg); color:var(--cbm-status-info-text); border:1px solid rgba(59,130,246,.28);">
                     {{ number_format($pdfStats['total_docs']) }} Dokumen PDF
                 </span>
-                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:#E3FF3B; color:#252943;">
+                <span style="padding:.22rem .6rem; border-radius:999px; font-size:.72rem; font-weight:700; background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); border:1px solid rgba(16,185,129,.28);">
                     {{ number_format($pdfStats['total_pages']) }} Halaman Terindeks
                 </span>
                 @foreach(['AMM', 'IPC', 'CMM'] as $tCode)
@@ -85,7 +85,7 @@
                                         {{ $hit['aircraft_type'] }}
                                     </span>
                                     @if($hit['ata_chapter'])
-                                        <span style="padding:.12rem .45rem; border-radius:.35rem; font-size:.68rem; font-weight:700; background:rgba(16,185,129,.12); color:#3A4EFB;">
+                                        <span style="padding:.12rem .45rem; border-radius:.35rem; font-size:.68rem; font-weight:700; background:rgba(16,185,129,.12); color:#059669;">
                                             ATA {{ $hit['ata_chapter'] }}
                                         </span>
                                     @endif
@@ -165,7 +165,7 @@
                             <td>{{ $doc->revision_no ?: '—' }}</td>
                             <td>
                                 @if($doc->status === 'indexed')
-                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(16,185,129,.12); color:#3A4EFB;">
+                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(16,185,129,.12); color:#059669;">
                                         {{ $doc->indexed_pages }}/{{ $doc->page_count }} hal. terindeks
                                     </span>
                                 @elseif($doc->status === 'empty_text')
@@ -173,7 +173,7 @@
                                         {{ $doc->page_count }} hal. (Scan/Gambar)
                                     </span>
                                 @else
-                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(239,68,68,.12); color:#252943;" title="{{ $doc->index_notes }}">
+                                    <span style="display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; font-size:.7rem; font-weight:700; background:rgba(239,68,68,.12); color:#dc2626;" title="{{ $doc->index_notes }}">
                                         Gagal Indeks
                                     </span>
                                 @endif
@@ -184,7 +184,7 @@
                                 <a href="{{ route('manual.pdfs.download', $doc->id) }}" class="mod-action-btn">Unduh</a>
                                 @if($canManagePdfs)
                                     <button type="button" wire:click="reindexPdf({{ $doc->id }})" class="mod-action-btn" title="Ekstrak ulang teks PDF">Re-index</button>
-                                    <button type="button" wire:click="deletePdf({{ $doc->id }})" wire:confirm="Hapus dokumen PDF {{ $doc->title }} dan indeks pencariannya?" class="mod-action-btn" style="color:#252943;">Hapus</button>
+                                    <button type="button" wire:click="deletePdf({{ $doc->id }})" wire:confirm="Hapus dokumen PDF {{ $doc->title }} dan indeks pencariannya?" class="mod-action-btn" style="color:#dc2626;">Hapus</button>
                                 @endif
                             </td>
                         </tr>

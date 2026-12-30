@@ -31,9 +31,9 @@
                 <button
                     type="button"
                     wire:click="$set('korhubFilter', '{{ $korhubFilter === $khName ? '' : $khName }}')"
-                    style="text-align: left; cursor: pointer; background: {{ $korhubFilter === $khName ? 'var(--cbm-status-info-bg)' : (str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-surface, #2E2D4D)' : 'var(--cbm-input-bg)') }}; border: 1.5px solid {{ $korhubFilter === $khName ? 'var(--cbm-blue, #33A4FA)' : (str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-border, #423F73)' : 'var(--cbm-card-border)') }}; border-radius: 0.55rem; padding: 0.5rem 0.7rem;"
+                    style="text-align: left; cursor: pointer; background: {{ $korhubFilter === $khName ? 'var(--cbm-status-info-bg)' : (str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-surface, #2E2D4D)' : 'var(--cbm-input-bg)') }}; border: 1.5px solid {{ $korhubFilter === $khName ? 'var(--cbm-blue, #5B7FFF)' : (str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-border, #423F73)' : 'var(--cbm-card-border)') }}; border-radius: 0.55rem; padding: 0.5rem 0.7rem;"
                 >
-                    <strong style="color: {{ str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-text, #DAD9FB)' : 'var(--cbm-blue, #33A4FA)' }};">{{ $khName }}:</strong>
+                    <strong style="color: {{ str_contains($khName, 'PAINTING') ? 'var(--cbm-lavender-text, #DAD9FB)' : 'var(--cbm-blue, #5B7FFF)' }};">{{ $khName }}:</strong>
                     <span style="color: var(--cbm-text);">{{ implode(', ', $khStations) ?: '-' }}</span>
                 </button>
             @endforeach
@@ -121,7 +121,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex; justify-content:flex-end; gap:.45rem;">
                                     <button type="button" wire:click="edit({{ $s->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $s->id }})" wire:confirm="Hapus STA {{ $s->station_code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $s->id }})" wire:confirm="Hapus STA {{ $s->station_code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                 </div>
                             </td>
                         </tr>

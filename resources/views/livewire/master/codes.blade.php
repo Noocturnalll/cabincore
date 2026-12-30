@@ -61,7 +61,7 @@
                                     <td style="text-align:right;">
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editDefect({{ $d->id }})" class="mod-action-btn">Edit</button>
-                                            <button type="button" wire:click="deleteDefect({{ $d->id }})" wire:confirm="Hapus kode defect {{ $d->code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteDefect({{ $d->id }})" wire:confirm="Hapus kode defect {{ $d->code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif
@@ -95,7 +95,7 @@
                                     <td style="text-align:right;">
                                         <div style="display:flex;justify-content:flex-end;gap:.45rem;">
                                             <button type="button" wire:click="editShift({{ $s->id }})" class="mod-action-btn">Edit</button>
-                                            <button type="button" wire:click="deleteShift({{ $s->id }})" wire:confirm="Hapus kode shift {{ $s->code }}?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                            <button type="button" wire:click="deleteShift({{ $s->id }})" wire:confirm="Hapus kode shift {{ $s->code }}?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                         </div>
                                     </td>
                                 @endif

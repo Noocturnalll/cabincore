@@ -2,7 +2,7 @@
     if (window.__cbmLayoutBound) {
         return;
     }
-    window.cbmLayoutBound = true;
+    window.__cbmLayoutBound = true;
 
     // Universal Adaptive Popup (Desktop: Hover + optional click-pin; Mobile/Touch: Tap Bottom Sheet)
     if (!window.__cbmAdaptivePopupRegistered) {
@@ -582,8 +582,8 @@
                 showConfirmButton: false,
                 timer: (data && data.timer) || 3000,
                 timerProgressBar: true,
-                background: isLight ? '#FFFFFF' : '#222127',
-                color: isLight ? '#17161B' : '#F5F5F7',
+                background: isLight ? '#FFFFFF' : '#1E2238',
+                color: isLight ? '#1E2238' : '#F1F3FA',
                 didOpen: function (toast) {
                     toast.onmouseenter = Swal.stopTimer;
                     toast.onmouseleave = Swal.resumeTimer;
@@ -605,9 +605,9 @@
                     title: (data && data.title) || '',
                     text: (data && (data.text || data.message)) || '',
                     confirmButtonText: (data && data.confirmButtonText) || 'Mengerti',
-                    confirmButtonColor: isLight ? '#17161B' : '#355BF5',
-                    background: isLight ? '#FFFFFF' : '#222127',
-                    color: isLight ? '#17161B' : '#F5F5F7',
+                    confirmButtonColor: isLight ? '#252943' : '#3A56F0',
+                    background: isLight ? '#FFFFFF' : '#1E2238',
+                    color: isLight ? '#1E2238' : '#F1F3FA',
                 });
             }
         });
@@ -622,8 +622,8 @@
                     text: (data && (data.text || data.message)) || '',
                     confirmButtonText: 'Tutup',
                     confirmButtonColor: '#DC2626',
-                    background: isLight ? '#FFFFFF' : '#222127',
-                    color: isLight ? '#17161B' : '#F5F5F7',
+                    background: isLight ? '#FFFFFF' : '#1E2238',
+                    color: isLight ? '#1E2238' : '#F1F3FA',
                 });
             }
         });
@@ -694,9 +694,9 @@
                     showCancelButton: true,
                     confirmButtonText: 'Muat Ulang',
                     cancelButtonText: 'Tutup',
-                    confirmButtonColor: isLight ? '#17161B' : '#355BF5',
-                    background: isLight ? '#FFFFFF' : '#222127',
-                    color: isLight ? '#17161B' : '#F5F5F7',
+                    confirmButtonColor: isLight ? '#252943' : '#3A56F0',
+                    background: isLight ? '#FFFFFF' : '#1E2238',
+                    color: isLight ? '#1E2238' : '#F1F3FA',
                 }).then(function (res) {
                     if (res && res.isConfirmed) {
                         window.location.reload();
@@ -720,8 +720,8 @@
                 text: msg,
                 confirmButtonText: 'Tutup',
                 confirmButtonColor: '#DC2626',
-                background: isLight ? '#FFFFFF' : '#222127',
-                color: isLight ? '#17161B' : '#F5F5F7',
+                background: isLight ? '#FFFFFF' : '#1E2238',
+                color: isLight ? '#1E2238' : '#F1F3FA',
             });
         } else {
             window.alert(msg);
@@ -734,10 +734,247 @@
         }
         window.__cbmLivewireErrorBound = true;
 
+        var lastUserInteractionAt = 0;
+        var lastTriggerEl = null;
+        var lastTriggerAt = 0;
+        var inFlightUserRequests = 0;
+        var showBarTimer = null;
+        var hideBarTimer = null;
+        var progressBar = null;
+
+        function ensureProgressBar() {
+            if (progressBar && progressBar.isConnected) {
+                return progressBar;
+            }
+            var existing = document.getElementById('cbm-livewire-bar');
+            if (existing) {
+                progressBar = existing;
+                return progressBar;
+            }
+            if (!document.body) {
+                return null;
+            }
+            var bar = document.createElement('div');
+            bar.id = 'cbm-livewire-bar';
+            bar.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(bar);
+            progressBar = bar;
+            return bar;
+        }
+
+        function startProgressBar() {
+            var bar = ensureProgressBar();
+            if (!bar) {
+                return;
+            }
+            clearTimeout(hideBarTimer);
+            if (bar.classList.contains('is-active')) {
+                return;
+            }
+            clearTimeout(showBarTimer);
+            showBarTimer = setTimeout(function () {
+                if (inFlightUserRequests > 0) {
+                    bar.classList.remove('is-done');
+                    bar.classList.add('is-active');
+                }
+            }, 90);
+        }
+
+        function finishProgressBar() {
+            clearTimeout(showBarTimer);
+            var bar = ensureProgressBar();
+            if (!bar) {
+                return;
+            }
+            if (bar.classList.contains('is-active')) {
+                bar.classList.remove('is-active');
+                bar.classList.add('is-done');
+                clearTimeout(hideBarTimer);
+                hideBarTimer = setTimeout(function () {
+                    bar.classList.remove('is-done');
+                }, 180);
+            } else {
+                bar.classList.remove('is-done');
+            }
+        }
+
+        function clearAllPending() {
+            inFlightUserRequests = 0;
+            lastTriggerEl = null;
+            clearTimeout(showBarTimer);
+            clearTimeout(hideBarTimer);
+            var nodes = document.querySelectorAll('[data-cbm-pending="1"]');
+            for (var i = 0; i < nodes.length; i++) {
+                nodes[i].removeAttribute('data-cbm-pending');
+                nodes[i].removeAttribute('aria-busy');
+            }
+            if (progressBar) {
+                progressBar.classList.remove('is-active', 'is-done');
+            }
+        }
+
+        function hasAttrPrefix(el, prefix) {
+            if (!el || !el.attributes) {
+                return false;
+            }
+            for (var i = 0; i < el.attributes.length; i++) {
+                var name = el.attributes[i].name;
+                if (name === prefix || name.indexOf(prefix + '.') === 0) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function findWireTrigger(target) {
+            if (!target || !target.closest) {
+                return null;
+            }
+            var node = target;
+            while (node && node !== document.body && node !== document.documentElement) {
+                if (node.nodeType === 1) {
+                    if (
+                        node.disabled ||
+                        node.getAttribute('aria-disabled') === 'true' ||
+                        node.hasAttribute('data-cbm-no-busy') ||
+                        hasAttrPrefix(node, 'wire:confirm')
+                    ) {
+                        return null;
+                    }
+                    if (hasAttrPrefix(node, 'wire:click')) {
+                        return node;
+                    }
+                    var tag = (node.tagName || '').toUpperCase();
+                    if (tag === 'BUTTON' && (node.getAttribute('type') || 'submit').toLowerCase() === 'submit') {
+                        var form = node.closest('form');
+                        if (form && hasAttrPrefix(form, 'wire:submit')) {
+                            return node;
+                        }
+                    }
+                }
+                node = node.parentNode;
+            }
+            return null;
+        }
+
+        function bindActivityListeners() {
+            if (window.__cbmLivewireActivityBound) {
+                return;
+            }
+            window.__cbmLivewireActivityBound = true;
+
+            var markInteraction = function () {
+                lastUserInteractionAt = Date.now();
+            };
+            document.addEventListener('change', markInteraction, { capture: true, passive: true });
+            document.addEventListener('input', markInteraction, { capture: true, passive: true });
+            document.addEventListener('keydown', markInteraction, { capture: true, passive: true });
+            document.addEventListener('click', function (e) {
+                lastUserInteractionAt = Date.now();
+                var trigger = findWireTrigger(e.target);
+                if (trigger) {
+                    lastTriggerEl = trigger;
+                    lastTriggerAt = Date.now();
+                } else {
+                    lastTriggerEl = null;
+                }
+            }, { capture: true, passive: true });
+            document.addEventListener('submit', function (e) {
+                lastUserInteractionAt = Date.now();
+                var submitter = e.submitter || (e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"]') : null);
+                if (submitter && e.target && hasAttrPrefix(e.target, 'wire:submit') && !submitter.hasAttribute('data-cbm-no-busy') && !submitter.disabled) {
+                    lastTriggerEl = submitter;
+                    lastTriggerAt = Date.now();
+                }
+            }, { capture: true, passive: true });
+            document.addEventListener('livewire:navigated', clearAllPending);
+        }
+
+        function beginRequestTracker() {
+            var isUserInitiated = (Date.now() - lastUserInteractionAt) < 1200;
+            var pendingEl = null;
+            var failsafeTimer = null;
+            var finished = false;
+
+            if (isUserInitiated) {
+                inFlightUserRequests++;
+                startProgressBar();
+            }
+
+            if (
+                lastTriggerEl &&
+                lastTriggerEl.isConnected &&
+                (Date.now() - lastTriggerAt) < 400 &&
+                lastTriggerEl.getAttribute('data-cbm-pending') !== '1'
+            ) {
+                pendingEl = lastTriggerEl;
+                lastTriggerEl = null;
+                pendingEl.setAttribute('data-cbm-pending', '1');
+                pendingEl.setAttribute('aria-busy', 'true');
+            }
+
+            var finish = function () {
+                if (finished) {
+                    return;
+                }
+                finished = true;
+                clearTimeout(failsafeTimer);
+                if (pendingEl && pendingEl.isConnected) {
+                    pendingEl.removeAttribute('data-cbm-pending');
+                    pendingEl.removeAttribute('aria-busy');
+                }
+                pendingEl = null;
+                if (isUserInitiated) {
+                    inFlightUserRequests = Math.max(0, inFlightUserRequests - 1);
+                    if (inFlightUserRequests === 0) {
+                        finishProgressBar();
+                    }
+                }
+            };
+
+            failsafeTimer = setTimeout(finish, 15000);
+
+            return finish;
+        }
+
+        bindActivityListeners();
+
         if (typeof window.Livewire.interceptRequest === 'function') {
-            window.Livewire.interceptRequest(function ({ onError }) {
+            window.Livewire.interceptRequest(function ({ onSend, onCancel, onFailure, onError, onFinish }) {
+                var finish = null;
+                if (typeof onSend === 'function') {
+                    onSend(function () {
+                        if (!finish) {
+                            finish = beginRequestTracker();
+                        }
+                    });
+                }
+                if (typeof onFinish === 'function') {
+                    onFinish(function () {
+                        if (finish) {
+                            finish();
+                        }
+                    });
+                }
+                if (typeof onCancel === 'function') {
+                    onCancel(function () {
+                        if (finish) {
+                            finish();
+                        }
+                    });
+                }
+                if (typeof onFailure === 'function') {
+                    onFailure(function () {
+                        if (finish) {
+                            finish();
+                        }
+                    });
+                }
                 if (typeof onError === 'function') {
                     onError(function ({ response, body, preventDefault }) {
+                        if (finish) {
+                            finish();
+                        }
                         if (response && response.aborted) {
                             return;
                         }
@@ -747,9 +984,16 @@
                 }
             });
         } else if (typeof window.Livewire.hook === 'function') {
-            window.Livewire.hook('request', function ({ fail }) {
+            window.Livewire.hook('request', function ({ succeed, fail }) {
+                var finish = beginRequestTracker();
+                if (typeof succeed === 'function') {
+                    succeed(function () {
+                        finish();
+                    });
+                }
                 if (typeof fail === 'function') {
                     fail(function ({ status, content, preventDefault }) {
+                        finish();
                         handleLivewireHttpError(typeof status === 'number' ? status : 500, content, preventDefault);
                     });
                 }
@@ -1940,12 +2184,35 @@
             if (!el) return;
             autoPopTimer = setTimeout(hideAutoPop, 120);
         });
+        var isInteractiveTarget = function (node) {
+            if (!node || !node.closest) return false;
+            if (node.closest('a,button,input,select,textarea,label,[role="button"],[role="tab"],[onclick]')) {
+                return true;
+            }
+            var cur = node;
+            while (cur && cur !== document.body && cur !== document.documentElement) {
+                if (cur.nodeType === 1 && cur.attributes) {
+                    for (var i = 0; i < cur.attributes.length; i++) {
+                        var attrName = cur.attributes[i].name;
+                        if (
+                            attrName === 'wire:click' || attrName.indexOf('wire:click.') === 0 ||
+                            attrName === 'wire:submit' || attrName.indexOf('wire:submit.') === 0 ||
+                            attrName === 'x-on:click' || attrName.indexOf('x-on:click.') === 0 ||
+                            attrName === '@click' || attrName.indexOf('@click.') === 0
+                        ) {
+                            return true;
+                        }
+                    }
+                }
+                cur = cur.parentNode;
+            }
+            return false;
+        };
         document.addEventListener('click', function (e) {
             if (isHoverDev()) return;
             var el = e.target && e.target.closest ? e.target.closest('[data-cbm-apop-title]') : null;
             if (!el) return;
-            var tag = (el.tagName || '').toUpperCase();
-            if (tag === 'A' || tag === 'BUTTON' || el.closest('a,button,[wire\\:click]')) return;
+            if (isInteractiveTarget(e.target) || isInteractiveTarget(el)) return;
             e.stopPropagation();
             showAutoPop(el, el.getAttribute('data-cbm-apop-title'));
         });
@@ -1959,11 +2226,17 @@
             upgradeTitles(document);
         }
         document.addEventListener('livewire:navigated', function () { upgradeTitles(document); });
+        var upgradeTitlesRaf = null;
+        var scheduleUpgradeTitles = function () {
+            if (upgradeTitlesRaf !== null) return;
+            upgradeTitlesRaf = window.requestAnimationFrame(function () {
+                upgradeTitlesRaf = null;
+                upgradeTitles(document);
+            });
+        };
         document.addEventListener('livewire:init', function () {
             if (window.Livewire && typeof window.Livewire.hook === 'function') {
-                window.Livewire.hook('morphed', function (ctx) {
-                    upgradeTitles((ctx && ctx.el) ? ctx.el : document);
-                });
+                window.Livewire.hook('morphed', scheduleUpgradeTitles);
             }
         });
     }

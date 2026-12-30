@@ -481,15 +481,17 @@ class Index extends Component
 
     public function render()
     {
-        $openCount = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())->count();
-        $closedCount = NsrdiOverdue::visibleInTable()->whereRaw('LOWER(status) = ?', ['closed'])->count();
-        $allCount = NsrdiOverdue::visibleInTable()->count();
+        $tableAgg = NsrdiOverdue::visibleInTable()
+            ->selectRaw("COUNT(*) as all_cnt, SUM(CASE WHEN LOWER(status) = 'closed' THEN 1 ELSE 0 END) as closed_cnt")
+            ->first();
+        $allCount = (int) ($tableAgg->all_cnt ?? 0);
+        $closedCount = (int) ($tableAgg->closed_cnt ?? 0);
 
-        // Count yang lewat due date (overdue) dan masih status open
-        $overduePassCount = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())
-            ->whereNotNull('due_date')
-            ->whereDate('due_date', '<', now()->toDateString())
-            ->count();
+        $openAgg = NsrdiOverdueSync::scopeOpen(NsrdiOverdue::query())
+            ->selectRaw('COUNT(*) as open_cnt, SUM(CASE WHEN due_date IS NOT NULL AND DATE(due_date) < ? THEN 1 ELSE 0 END) as overdue_cnt', [now()->toDateString()])
+            ->first();
+        $openCount = (int) ($openAgg->open_cnt ?? 0);
+        $overduePassCount = (int) ($openAgg->overdue_cnt ?? 0);
 
         $operators = NsrdiOverdue::visibleInTable()
             ->whereNotNull('operator')

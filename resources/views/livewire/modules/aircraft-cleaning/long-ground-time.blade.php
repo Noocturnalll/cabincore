@@ -21,12 +21,12 @@
             <div style="font-size:1.45rem;font-weight:900;color:var(--cbm-text);margin-top:.15rem;">{{ number_format($counts['total']) }}</div>
         </div>
         <div class="cbm-card" style="padding:.85rem 1rem;">
-            <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:#33A4FA;">AIEC Open</div>
-            <div style="font-size:1.45rem;font-weight:900;color:#33A4FA;margin-top:.15rem;">{{ number_format($counts['open']) }}</div>
+            <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:#f59e0b;">AIEC Open</div>
+            <div style="font-size:1.45rem;font-weight:900;color:#f59e0b;margin-top:.15rem;">{{ number_format($counts['open']) }}</div>
         </div>
         <div class="cbm-card" style="padding:.85rem 1rem;">
-            <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:#3A4EFB;">AIEC Closed</div>
-            <div style="font-size:1.45rem;font-weight:900;color:#3A4EFB;margin-top:.15rem;">{{ number_format($counts['closed']) }}</div>
+            <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:#10b981;">AIEC Closed</div>
+            <div style="font-size:1.45rem;font-weight:900;color:#10b981;margin-top:.15rem;">{{ number_format($counts['closed']) }}</div>
         </div>
         <div class="cbm-card" style="padding:.85rem 1rem;">
             <div style="font-size:.7rem;font-weight:700;text-transform:uppercase;color:var(--cbm-text-muted);">AIEC Cancel</div>

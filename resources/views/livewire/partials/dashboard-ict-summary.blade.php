@@ -27,7 +27,7 @@
                 <span class="cbm-stat-chip">Open: {{ number_format($item['open']) }}</span>
                 <span class="cbm-stat-chip">Dokumen terbit: {{ number_format($item['with_doc']) }}</span>
                 <span class="cbm-stat-chip">Dokumen masih Open: {{ number_format($item['doc_open']) }}</span>
-                <span class="cbm-stat-chip" @if($item['overdue'] > 0) style="color:#252943; font-weight:700;" @endif>Lewat due date: {{ number_format($item['overdue']) }}</span>
+                <span class="cbm-stat-chip" @if($item['overdue'] > 0) style="color:#ef4444; font-weight:700;" @endif>Lewat due date: {{ number_format($item['overdue']) }}</span>
             </div>
             @else
             <div style="margin-top:.75rem; font-size:.8rem; color:var(--cbm-text-muted);">Belum ada temuan. Import file export inspeksi di halaman {{ $item['label'] }}.</div>

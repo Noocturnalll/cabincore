@@ -10,8 +10,8 @@
         .np-table .sta { font-weight:800; }
         .np-cell { border-radius:.3rem; padding:.14rem .42rem; font-weight:700; display:inline-block; min-width:1.75rem; font-size:.78rem; text-align:center; box-shadow:none; font-variant-numeric:tabular-nums; }
         .np-deploy { color:var(--cbm-text-muted); font-weight:600; font-size:.78rem; font-variant-numeric:tabular-nums; }
-        .np-green { background:var(--cbm-status-success-bg, rgba(16,185,129,.10)) !important; color:var(--cbm-status-success-text, #3A4EFB) !important; border:none; }
-        .np-yellow { background:var(--cbm-status-warning-bg, rgba(245,158,11,.12)) !important; color:var(--cbm-status-warning-text, #252943) !important; border:none; }
+        .np-green { background:var(--cbm-status-success-bg, rgba(16,185,129,.10)) !important; color:var(--cbm-status-success-text, #10b981) !important; border:none; }
+        .np-yellow { background:var(--cbm-status-warning-bg, rgba(245,158,11,.12)) !important; color:var(--cbm-status-warning-text, #d97706) !important; border:none; }
         .np-zero { color:var(--cbm-text-muted); opacity:.3; font-weight:600; }
         .np-total td { font-weight:800; background:var(--cbm-bg-subtle, rgba(148,163,184,.08)); }
         .np-tabs { display:flex; gap:.4rem; overflow-x:auto; padding-bottom:.35rem; margin-bottom:.9rem; scrollbar-width:none; }
@@ -331,7 +331,7 @@
                 </div>
 
                 <div style="display:flex;align-items:center;gap:0.5rem;flex-wrap:wrap;">
-                    <button type="button" wire:click="saveMatrixTargets" class="mod-btn-outline" style="background:#3A4EFB;color:#ffffff;border-color:#3A4EFB;font-weight:800;padding:0.45rem 1rem;font-size:0.85rem;">
+                    <button type="button" wire:click="saveMatrixTargets" class="mod-btn-outline" style="background:#10b981;color:#ffffff;border-color:#10b981;font-weight:800;padding:0.45rem 1rem;font-size:0.85rem;">
                         <span wire:loading.remove wire:target="saveMatrixTargets">Save Targets</span>
                         <span wire:loading wire:target="saveMatrixTargets">Saving...</span>
                     </button>

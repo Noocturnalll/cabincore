@@ -13,10 +13,18 @@ use Illuminate\Support\Facades\DB;
 
 class AcscSummaryService
 {
+    /** @var array<string, array<int, array<string, mixed>>> */
+    private array $summarySourceMemo = [];
+
     public function __construct(
         protected AcscFleetService $fleetService,
         protected AcscDefectStatusResolver $statusResolver
     ) {}
+
+    public function clearMemoryCache(): void
+    {
+        $this->summarySourceMemo = [];
+    }
 
     /**
      * @return array{from: string, to: string}
@@ -51,6 +59,11 @@ class AcscSummaryService
      */
     public function getSummarySource(int $year, ?int $quarter): array
     {
+        $memoKey = $year.':'.($quarter ?? 'all');
+        if (array_key_exists($memoKey, $this->summarySourceMemo)) {
+            return $this->summarySourceMemo[$memoKey];
+        }
+
         if ($quarter) {
             $range = $this->getQuarterRange($year, $quarter);
             $inspections = AcscInspection::query()
@@ -129,10 +142,10 @@ class AcscSummaryService
                 ];
             }
 
-            return $out;
+            return $this->summarySourceMemo[$memoKey] = $out;
         }
 
-        return AcscAircraftSummary::all()->map(function ($s) {
+        return $this->summarySourceMemo[$memoKey] = AcscAircraftSummary::all()->map(function ($s) {
             return [
                 'acReg' => $s->ac_reg,
                 'operator' => $s->operator ?? '',

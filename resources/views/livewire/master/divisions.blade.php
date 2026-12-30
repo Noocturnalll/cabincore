@@ -45,7 +45,7 @@
                             <td style="text-align:right;font-weight:700;">{{ number_format($effDays) }} hari</td>
                             <td style="text-align:right;font-weight:700;">{{ rtrim(rtrim(number_format($effHours, 2), '0'), '.') }} jam</td>
                             <td style="text-align:right;color:var(--cbm-blue,#38bdf8);font-weight:700;">{{ number_format($dailyMh, 1) }} MH</td>
-                            <td style="text-align:right;color:#3A4EFB;font-weight:800;">{{ number_format($annualMh, 1) }} MH</td>
+                            <td style="text-align:right;color:#10b981;font-weight:800;">{{ number_format($annualMh, 1) }} MH</td>
                             <td>
                                 @if($division->status === 'Aktif')
                                     <span class="mod-badge-closed"><span class="mod-badge-dot" style="background:#34d399;"></span>Aktif</span>
@@ -56,7 +56,7 @@
                             <td style="text-align:right;">
                                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                     <button type="button" wire:click="edit({{ $division->id }})" class="mod-action-btn">Edit</button>
-                                    <button type="button" wire:click="delete({{ $division->id }})" wire:confirm="Hapus divisi {{ $division->name }}?{{ $division->users_count > 0 ? ' (' . $division->users_count . ' pengguna terkait akan dilepas dari divisi ini)' : '' }}" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);" title="Hapus divisi">Hapus</button>
+                                    <button type="button" wire:click="delete({{ $division->id }})" wire:confirm="Hapus divisi {{ $division->name }}?{{ $division->users_count > 0 ? ' (' . $division->users_count . ' pengguna terkait akan dilepas dari divisi ini)' : '' }}" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);" title="Hapus divisi">Hapus</button>
                                 </div>
                             </td>
                         </tr>
@@ -99,7 +99,7 @@
         @endphp
         <div style="margin-bottom:1rem;padding:.65rem .85rem;border-radius:.6rem;background:var(--cbm-input-bg);border:1px solid var(--cbm-card-border);font-size:.8rem;color:var(--cbm-text-muted);display:flex;justify-content:space-between;align-items:center;">
             <span>Estimasi per 1 Karyawan / Tahun:</span>
-            <strong style="color:#3A4EFB;">{{ number_format($previewAnnualPerMp, 1) }} MH / tahun</strong>
+            <strong style="color:#10b981;">{{ number_format($previewAnnualPerMp, 1) }} MH / tahun</strong>
         </div>
         <div class="cbm-form-group" style="margin-bottom:0;">
             <label class="cbm-form-label" for="dv-status">Status *</label>

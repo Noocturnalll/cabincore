@@ -41,7 +41,7 @@
     {{-- GSS Configuration Bar --}}
     <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 0.75rem; padding: 0.85rem 1.25rem; margin-bottom: 1.25rem; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
         <div style="display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 280px;">
-            <svg xmlns="http://www.w3.org/2000/svg" style="width: 1.25rem; height: 1.25rem; color: #3A4EFB; flex-shrink: 0;" viewBox="0 0 24 24" fill="currentColor">
+            <svg xmlns="http://www.w3.org/2000/svg" style="width: 1.25rem; height: 1.25rem; color: #10b981; flex-shrink: 0;" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M19.5 21a3 3 0 003-3v-4.5a3 3 0 00-3-3h-1.5V9a3 3 0 00-3-3h-3a3 3 0 00-3 3v1.5H7.5A3 3 0 004.5 13.5V18a3 3 0 003 3h12zM6 13.5A1.5 1.5 0 017.5 12h1.5v4.5H7.5A1.5 1.5 0 016 15v-1.5zm4.5-4.5A1.5 1.5 0 0112 7.5h3A1.5 1.5 0 0116.5 9v1.5H10.5V9zM10.5 12h3v4.5h-3V12zm4.5 0h1.5a1.5 1.5 0 011.5 1.5V15a1.5 1.5 0 01-1.5 1.5H15V12z" />
             </svg>
             <div style="width: 100%;">
@@ -76,29 +76,29 @@
 
         {{-- 2. Ready (OK) --}}
         <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #3A4EFB; text-transform: uppercase; letter-spacing: 0.05em;">Part Ready (OK)</div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: #3A4EFB; margin-top: 0.25rem;">{{ number_format($okCount) }}</div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: #10b981; text-transform: uppercase; letter-spacing: 0.05em;">Part Ready (OK)</div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: #10b981; margin-top: 0.25rem;">{{ number_format($okCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Siap masuk ke DJA R01</div>
         </div>
 
         {{-- 3. Not Ready (NOT OK) --}}
         <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #252943; text-transform: uppercase; letter-spacing: 0.05em;">Part Not Ready (NOT OK)</div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: #252943; margin-top: 0.25rem;">{{ number_format($notOkCount) }}</div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: #ef4444; text-transform: uppercase; letter-spacing: 0.05em;">Part Not Ready (NOT OK)</div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: #ef4444; margin-top: 0.25rem;">{{ number_format($notOkCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Ditahan / menunggu material</div>
         </div>
 
         {{-- 4. Pending Review --}}
         <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #33A4FA; text-transform: uppercase; letter-spacing: 0.05em;">Pending Review</div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: #33A4FA; margin-top: 0.25rem;">{{ number_format($pendingCount) }}</div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: #f59e0b; text-transform: uppercase; letter-spacing: 0.05em;">Pending Review</div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: #f59e0b; margin-top: 0.25rem;">{{ number_format($pendingCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Belum diputuskan statusnya</div>
         </div>
 
         {{-- 5. Match Daily Report (Green Indicator) --}}
         <div style="background: var(--cbm-card-bg); border: 1px solid var(--cbm-card-border); border-radius: 1.125rem; padding: 1rem 1.25rem; box-shadow: var(--cbm-card-shadow);">
-            <div style="font-size: 0.75rem; font-weight: 700; color: #3A4EFB; text-transform: uppercase; letter-spacing: 0.05em;">Sudah Closed Lapangan</div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: #3A4EFB; margin-top: 0.25rem;">{{ number_format($matchedCount) }}</div>
+            <div style="font-size: 0.75rem; font-weight: 700; color: #22c55e; text-transform: uppercase; letter-spacing: 0.05em;">Sudah Closed Lapangan</div>
+            <div style="font-size: 1.75rem; font-weight: 800; color: #22c55e; margin-top: 0.25rem;">{{ number_format($matchedCount) }}</div>
             <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">Tercatat Closed di Daily Report</div>
         </div>
     </div>
@@ -216,15 +216,15 @@
                         {{-- Status Kesiapan (Quick Toggle OK / NOT OK) --}}
                         <td style="padding: 0.85rem 1rem; text-align: center; white-space: nowrap;">
                             <div style="display: inline-flex; border-radius: 0.5rem; overflow: hidden; border: 1px solid var(--cbm-card-border);">
-                                <button type="button" wire:click="markOk({{ $row->id }})" title="Set OK (Part Ready)" style="padding: 0.32rem 0.65rem; font-size: 0.74rem; font-weight: 700; border: none; cursor: pointer; transition: all 0.15s ease; {{ $isOk ? 'background: #3A4EFB; color: white;' : 'background: var(--cbm-input-bg); color: var(--cbm-text-muted);' }}">
+                                <button type="button" wire:click="markOk({{ $row->id }})" title="Set OK (Part Ready)" style="padding: 0.32rem 0.65rem; font-size: 0.74rem; font-weight: 700; border: none; cursor: pointer; transition: all 0.15s ease; {{ $isOk ? 'background: #10b981; color: white;' : 'background: var(--cbm-input-bg); color: var(--cbm-text-muted);' }}">
                                     OK
                                 </button>
-                                <button type="button" wire:click="openNotOkModal({{ $row->id }})" title="Set NOT OK (No Spare)" style="padding: 0.32rem 0.65rem; font-size: 0.74rem; font-weight: 700; border: none; cursor: pointer; transition: all 0.15s ease; {{ $isNotOk ? 'background: #252943; color: white;' : 'background: var(--cbm-input-bg); color: var(--cbm-text-muted);' }}">
+                                <button type="button" wire:click="openNotOkModal({{ $row->id }})" title="Set NOT OK (No Spare)" style="padding: 0.32rem 0.65rem; font-size: 0.74rem; font-weight: 700; border: none; cursor: pointer; transition: all 0.15s ease; {{ $isNotOk ? 'background: #ef4444; color: white;' : 'background: var(--cbm-input-bg); color: var(--cbm-text-muted);' }}">
                                     NOT OK
                                 </button>
                             </div>
                             @if($isPending)
-                            <div style="font-size: 0.675rem; color: #33A4FA; margin-top: 0.25rem; font-weight: 600;">Belum Review</div>
+                            <div style="font-size: 0.675rem; color: #f59e0b; margin-top: 0.25rem; font-weight: 600;">Belum Review</div>
                             @endif
                         </td>
 
@@ -245,7 +245,7 @@
                         <td style="padding: 0.85rem 1rem;">
                             @if($row->is_matched_daily_report)
                             <div style="display: inline-flex; flex-direction: column; background: rgba(34, 197, 94, 0.12); border: 1px solid rgba(34, 197, 94, 0.35); padding: 0.35rem 0.65rem; border-radius: 0.375rem;">
-                                <div style="display: flex; align-items: center; gap: 0.35rem; color: #3A4EFB; font-weight: 700; font-size: 0.75rem;">
+                                <div style="display: flex; align-items: center; gap: 0.35rem; color: #22c55e; font-weight: 700; font-size: 0.75rem;">
                                     <svg xmlns="http://www.w3.org/2000/svg" style="width: 0.875rem; height: 0.875rem;" viewBox="0 0 20 20" fill="currentColor">
                                         <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd" />
                                     </svg>
@@ -314,10 +314,10 @@
                         Pilih Status Kesiapan (Akan ditulis ke GSS):
                     </label>
                     <div class="cbm-grid-2">
-                        <button type="button" wire:click="$set('editStatus', 'OK')" style="padding: 0.65rem 1rem; border-radius: 0.65rem; font-size: 0.84rem; font-weight: 700; cursor: pointer; border: 1.5px solid {{ $editStatus === 'OK' ? '#3A4EFB' : 'var(--cbm-card-border)' }}; background: {{ $editStatus === 'OK' ? 'rgba(16, 185, 129, 0.14)' : 'var(--cbm-input-bg)' }}; color: {{ $editStatus === 'OK' ? '#3A4EFB' : 'var(--cbm-text-muted)' }};">
+                        <button type="button" wire:click="$set('editStatus', 'OK')" style="padding: 0.65rem 1rem; border-radius: 0.65rem; font-size: 0.84rem; font-weight: 700; cursor: pointer; border: 1.5px solid {{ $editStatus === 'OK' ? '#10b981' : 'var(--cbm-card-border)' }}; background: {{ $editStatus === 'OK' ? 'rgba(16, 185, 129, 0.14)' : 'var(--cbm-input-bg)' }}; color: {{ $editStatus === 'OK' ? '#10b981' : 'var(--cbm-text-muted)' }};">
                             OK &mdash; Part Ready
                         </button>
-                        <button type="button" wire:click="$set('editStatus', 'NOT OK')" style="padding: 0.65rem 1rem; border-radius: 0.65rem; font-size: 0.84rem; font-weight: 700; cursor: pointer; border: 1.5px solid {{ $editStatus === 'NOT OK' ? '#252943' : 'var(--cbm-card-border)' }}; background: {{ $editStatus === 'NOT OK' ? 'rgba(239, 68, 68, 0.14)' : 'var(--cbm-input-bg)' }}; color: {{ $editStatus === 'NOT OK' ? '#252943' : 'var(--cbm-text-muted)' }};">
+                        <button type="button" wire:click="$set('editStatus', 'NOT OK')" style="padding: 0.65rem 1rem; border-radius: 0.65rem; font-size: 0.84rem; font-weight: 700; cursor: pointer; border: 1.5px solid {{ $editStatus === 'NOT OK' ? '#ef4444' : 'var(--cbm-card-border)' }}; background: {{ $editStatus === 'NOT OK' ? 'rgba(239, 68, 68, 0.14)' : 'var(--cbm-input-bg)' }}; color: {{ $editStatus === 'NOT OK' ? '#ef4444' : 'var(--cbm-text-muted)' }};">
                             NOT OK &mdash; No Spare
                         </button>
                     </div>

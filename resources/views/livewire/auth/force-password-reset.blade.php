@@ -15,11 +15,11 @@
     --muted: #A09FAB;
     --input-bg: #17161B;
     --input-bd: #34333C;
-    --blue: #33A4FA;
+    --blue: #5B7FFF;
     --indigo: #38366B;
-    --amber: #33A4FA;
-    --emerald: #33A4FA;
-    --red: #252943;
+    --amber: #FFB84D;
+    --emerald: #3DDC97;
+    --red: #FF6B6B;
 
     position: fixed; inset: 0;
     display: flex;
@@ -180,7 +180,7 @@
 }
 .cl-user-avatar {
     width: 2.375rem; height: 2.375rem; border-radius: .625rem; flex-shrink: 0;
-    background: linear-gradient(135deg, #33A4FA, #252943);
+    background: linear-gradient(135deg, #f59e0b, #d97706);
     color: #fff; font-weight: 800; font-size: .875rem;
     display: flex; align-items: center; justify-content: center;
     box-shadow: 0 3px 8px rgba(245,158,11,.25);
@@ -288,7 +288,7 @@
     width: 100%; margin-top: .5rem;
     display: flex; align-items: center; justify-content: center;
     padding: .875rem 1.25rem; gap: .5rem;
-    background: #E3FF3B;
+    background: #D2FC59;
     color: #17161B; font-family: inherit; font-size: .875rem; font-weight: 800;
     border: none; border-radius: .75rem; cursor: pointer;
     box-shadow: 0 2px 10px rgba(210, 252, 89, .25);
@@ -319,7 +319,7 @@
     background: rgba(91, 127, 255, .08); border: 1px solid rgba(91, 127, 255, .2);
     border-radius: .75rem; color: var(--txt);
 }
-.cl-note svg { width: .9375rem; height: .9375rem; flex-shrink: 0; color: #33A4FA; margin-top: .1rem; }
+.cl-note svg { width: .9375rem; height: .9375rem; flex-shrink: 0; color: #5B7FFF; margin-top: .1rem; }
 .cl-note p { font-size: .75rem; line-height: 1.5; margin: 0; }
 
 .cl-pw { margin-top: 1.5rem; font-size: .6875rem; color: var(--muted); text-align: center; }
@@ -339,7 +339,7 @@
     --input-bg: #F8FAFC;
     --input-bd: #CFD3E6;
     --blue: #3760F9;
-    --red: #252943;
+    --red: #dc2626;
 }
 .cl.lt .cl-btn {
     background: #17161B;
@@ -389,7 +389,7 @@
 .cl.lt .cl-pw strong { color: #334155; }
 .cl.lt .cl-theme { background: rgba(255,255,255,.9); color: #1e293b; border-color: #cbd5e1; }
 .cl.lt .cl-theme:hover { background: #fff; color: #1d4ed8; }
-.cl.lt .cl-logout-link:hover { color: #252943; }
+.cl.lt .cl-logout-link:hover { color: #dc2626; }
 
 .cl, .cl-right, .cl-card, .cl-iw, .cl-inp, .cl-note, .cl-theme, .cl-user-box, .cl-meter-box {
     transition: background .3s, color .3s, border-color .3s, box-shadow .3s;
@@ -769,19 +769,19 @@
             if (b1) b1.style.background = '#f87171';
             if (txt) { txt.textContent = 'Lemah'; txt.style.color = '#f87171'; }
         } else if (score === 2) {
-            if (b1) b1.style.background = '#33A4FA';
-            if (b2) b2.style.background = '#33A4FA';
-            if (txt) { txt.textContent = 'Sedang'; txt.style.color = '#33A4FA'; }
+            if (b1) b1.style.background = '#f59e0b';
+            if (b2) b2.style.background = '#f59e0b';
+            if (txt) { txt.textContent = 'Sedang'; txt.style.color = '#f59e0b'; }
         } else if (score === 3) {
             if (b1) b1.style.background = '#3b82f6';
             if (b2) b2.style.background = '#3b82f6';
             if (b3) b3.style.background = '#3b82f6';
             if (txt) { txt.textContent = 'Kuat'; txt.style.color = '#60a5fa'; }
         } else {
-            if (b1) b1.style.background = '#3A4EFB';
-            if (b2) b2.style.background = '#3A4EFB';
-            if (b3) b3.style.background = '#3A4EFB';
-            if (b4) b4.style.background = '#3A4EFB';
+            if (b1) b1.style.background = '#10b981';
+            if (b2) b2.style.background = '#10b981';
+            if (b3) b3.style.background = '#10b981';
+            if (b4) b4.style.background = '#10b981';
             if (txt) { txt.textContent = 'Sangat Kuat'; txt.style.color = '#34d399'; }
         }
     };

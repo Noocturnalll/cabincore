@@ -149,7 +149,7 @@
                                     </div>
                                     <span class="mod-cell-meta">{{ collect([$log->type, $log->operator, $log->work_group])->filter()->implode(' · ') ?: '-' }}</span>
                                     @if(! empty($log->dailyJobAssignment?->reappeared_note))
-                                        <span style="display:inline-block;font-size:0.64rem;font-weight:700;padding:0.12rem 0.38rem;border-radius:5px;background:rgba(245,158,11,0.16);color:#33A4FA;border:1px solid rgba(245,158,11,0.4);max-width:170px;white-space:normal;line-height:1.2;">
+                                        <span style="display:inline-block;font-size:0.64rem;font-weight:700;padding:0.12rem 0.38rem;border-radius:5px;background:rgba(245,158,11,0.16);color:#f59e0b;border:1px solid rgba(245,158,11,0.4);max-width:170px;white-space:normal;line-height:1.2;">
                                             {{ $log->dailyJobAssignment->reappeared_note }}
                                         </span>
                                     @endif
@@ -232,7 +232,7 @@
                                 @if(! empty($log->dja_id))
                                     <div style="margin-top: 3px;">
                                         @if($log->is_submitted)
-                                            <span style="font-size: 0.66rem; color: #3A4EFB; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                            <span style="font-size: 0.66rem; color: #10b981; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.7rem;height:0.7rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>
                                                 Sent to Daily Report
                                             </span>
@@ -242,7 +242,7 @@
                                                 Reason Filled
                                             </span>
                                         @elseif(! $isClosed)
-                                            <span style="font-size: 0.66rem; color: #33A4FA; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
+                                            <span style="font-size: 0.66rem; color: #f59e0b; font-weight: 600; display: inline-flex; align-items: center; gap: 2px;">
                                                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" style="width:0.7rem;height:0.7rem;"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
                                                 Pending Reason
                                             </span>
@@ -256,7 +256,7 @@
                                 @else
                                     <div class="mod-cell-stack">
                                         @if($reasonCode !== '')
-                                            <span style="font-size:.68rem;font-weight:700;color:#33A4FA;">{{ $reasonCode }}</span>
+                                            <span style="font-size:.68rem;font-weight:700;color:#f59e0b;">{{ $reasonCode }}</span>
                                         @endif
                                         @if($reasonText !== '')
                                             <x-text-popup :text="$reasonText" title="Reason Open" max-width="150px" />

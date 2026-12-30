@@ -192,16 +192,16 @@
 
                     <div style="background:rgba(35, 134, 54, 0.08); border:1px solid rgba(35, 134, 54, 0.3); border-radius:.75rem; padding:1rem;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <div style="font-size:.78rem; font-weight:700; color:#3A4EFB; text-transform:uppercase;">Sudah Lapor</div>
-                            <span style="background:rgba(16, 185, 129, 0.16); color:#3A4EFB; font-size:.75rem; font-weight:800; padding:.15rem .5rem; border-radius:999px;">{{ $logs['percentage'] ?? 0 }}%</span>
+                            <div style="font-size:.78rem; font-weight:700; color:#10b981; text-transform:uppercase;">Sudah Lapor</div>
+                            <span style="background:rgba(16, 185, 129, 0.16); color:#10b981; font-size:.75rem; font-weight:800; padding:.15rem .5rem; border-radius:999px;">{{ $logs['percentage'] ?? 0 }}%</span>
                         </div>
-                        <div style="font-size:1.75rem; font-weight:800; color:#3A4EFB; margin-top:.35rem;">{{ $logs['submitted_count'] ?? 0 }}</div>
+                        <div style="font-size:1.75rem; font-weight:800; color:#10b981; margin-top:.35rem;">{{ $logs['submitted_count'] ?? 0 }}</div>
                         <div style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.2rem;">Laporan WO / DMI / NSRDI / CML / AFML masuk</div>
                     </div>
 
                     <div style="background:rgba(248, 81, 73, 0.08); border:1px solid rgba(248, 81, 73, 0.3); border-radius:.75rem; padding:1rem;">
-                        <div style="font-size:.78rem; font-weight:700; color:#252943; text-transform:uppercase;">Belum Lapor</div>
-                        <div style="font-size:1.75rem; font-weight:800; color:#252943; margin-top:.35rem;">{{ $logs['missing_count'] ?? 0 }}</div>
+                        <div style="font-size:.78rem; font-weight:700; color:#ef4444; text-transform:uppercase;">Belum Lapor</div>
+                        <div style="font-size:1.75rem; font-weight:800; color:#ef4444; margin-top:.35rem;">{{ $logs['missing_count'] ?? 0 }}</div>
                         <div style="font-size:.75rem; color:var(--cbm-text-muted); margin-top:.2rem;">Belum ada laporan harian pada tanggal ini</div>
                     </div>
                 </div>
@@ -212,10 +212,10 @@
                     <button type="button" wire:click="$set('feedbackFilter', 'all')" style="border-radius:999px; padding:.28rem .8rem; font-size:.78rem; font-weight:700; cursor:pointer; border:1px solid var(--cbm-card-border); background:{{ $feedbackFilter === 'all' ? 'var(--cbm-primary)' : 'transparent' }}; color:{{ $feedbackFilter === 'all' ? 'var(--cbm-primary-text)' : 'var(--cbm-text)' }};">
                         All Station ({{ $logs['total_stations'] ?? 0 }})
                     </button>
-                    <button type="button" wire:click="$set('feedbackFilter', 'missing')" style="border-radius:999px; padding:.28rem .8rem; font-size:.78rem; font-weight:700; cursor:pointer; border:1px solid rgba(239,68,68,0.4); background:{{ $feedbackFilter === 'missing' ? '#252943' : 'transparent' }}; color:{{ $feedbackFilter === 'missing' ? '#fff' : '#252943' }};">
+                    <button type="button" wire:click="$set('feedbackFilter', 'missing')" style="border-radius:999px; padding:.28rem .8rem; font-size:.78rem; font-weight:700; cursor:pointer; border:1px solid rgba(239,68,68,0.4); background:{{ $feedbackFilter === 'missing' ? '#ef4444' : 'transparent' }}; color:{{ $feedbackFilter === 'missing' ? '#fff' : '#ef4444' }};">
                         Belum Lapor ({{ $logs['missing_count'] ?? 0 }})
                     </button>
-                    <button type="button" wire:click="$set('feedbackFilter', 'submitted')" style="border-radius:999px; padding:.28rem .8rem; font-size:.78rem; font-weight:700; cursor:pointer; border:1px solid rgba(16,185,129,0.4); background:{{ $feedbackFilter === 'submitted' ? '#3A4EFB' : 'transparent' }}; color:{{ $feedbackFilter === 'submitted' ? '#fff' : '#3A4EFB' }};">
+                    <button type="button" wire:click="$set('feedbackFilter', 'submitted')" style="border-radius:999px; padding:.28rem .8rem; font-size:.78rem; font-weight:700; cursor:pointer; border:1px solid rgba(16,185,129,0.4); background:{{ $feedbackFilter === 'submitted' ? '#10b981' : 'transparent' }}; color:{{ $feedbackFilter === 'submitted' ? '#fff' : '#10b981' }};">
                         Sudah Lapor ({{ $logs['submitted_count'] ?? 0 }})
                     </button>
                 </div>
@@ -319,11 +319,11 @@
                     <div style="font-size:.7rem; font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase;">Total DBI</div>
                     <div style="font-size:1.35rem; font-weight:800; color:var(--cbm-text); margin-top:.15rem;">{{ number_format($cmlBreakdown['dbi'] ?? 0) }}</div>
                 </div>
-                <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.75rem .95rem; border-left:3px solid #33A4FA;">
+                <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.75rem .95rem; border-left:3px solid #f59e0b;">
                     <div style="font-size:.7rem; font-weight:700; color:#fbbf24; text-transform:uppercase;">Total AFML</div>
                     <div style="font-size:1.35rem; font-weight:800; color:#fbbf24; margin-top:.15rem;">{{ number_format($cbmTotals['AFML']) }}</div>
                 </div>
-                <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.75rem .95rem; border-left:3px solid #3A4EFB;">
+                <div style="background:var(--cbm-nav-hover); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.75rem .95rem; border-left:3px solid #355BF5;">
                     <div style="font-size:.7rem; font-weight:700; color:#60a5fa; text-transform:uppercase;">Total Dokumen CBM</div>
                     <div style="font-size:1.35rem; font-weight:800; color:#60a5fa; margin-top:.15rem;">{{ number_format($cbmTotals['TOTAL']) }}</div>
                 </div>
@@ -336,7 +336,7 @@
             <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;background:rgba(248,113,113,0.1);border:1px solid rgba(248,113,113,0.35);border-radius:.65rem;padding:.75rem 1rem;margin:.85rem 1.25rem 0;flex-wrap:wrap;">
                 <div style="display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;">
                     <span style="font-weight:700;color:var(--cbm-text);font-size:.84rem;">
-                        <span style="background:#252943;color:#fff;border-radius:999px;padding:.15rem .55rem;font-size:.76rem;font-weight:800;">{{ count($selectedLogs) }}</span>
+                        <span style="background:#dc2626;color:#fff;border-radius:999px;padding:.15rem .55rem;font-size:.76rem;font-weight:800;">{{ count($selectedLogs) }}</span>
                         data terpilih
                     </span>
                     <span style="font-size:.75rem;color:var(--cbm-text-muted);">Hapus hanya di database lokal CBM (GSS R01 tidak berubah).</span>
@@ -345,7 +345,7 @@
                     <button type="button" wire:click="$set('selectedLogs', [])" class="mod-btn-outline" style="padding:.35rem .75rem;font-size:.78rem;">Batal</button>
                     <button type="button" wire:click="deleteSelectedLogs"
                             wire:confirm="Hapus {{ count($selectedLogs) }} data terpilih dari database lokal CBM saja? Data di Google Spreadsheet R01 TIDAK akan terhapus."
-                            class="mod-btn-primary" style="background:#252943;border-color:#252943;padding:.35rem .85rem;font-size:.78rem;">
+                            class="mod-btn-primary" style="background:#dc2626;border-color:#ef4444;padding:.35rem .85rem;font-size:.78rem;">
                         Hapus Terpilih ({{ count($selectedLogs) }})
                     </button>
                 </div>
@@ -398,7 +398,7 @@
                             <tr wire:key="dr-wo-{{ $log->id }}">
                                 @if($canDelete ?? false)
                                     <td style="text-align:center;">
-                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#252943;cursor:pointer;">
+                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#dc2626;cursor:pointer;">
                                     </td>
                                 @endif
                                 <td>{{ $log->refresh_date ? \Carbon\Carbon::parse($log->refresh_date)->format('d M Y') : ($log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('d M Y') : ($log->date ? \Carbon\Carbon::parse($log->date)->format('d M Y') : '')) }}</td>
@@ -505,7 +505,7 @@
                             <tr wire:key="dr-dmi-{{ $log->id }}">
                                 @if($canDelete ?? false)
                                     <td style="text-align:center;">
-                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#252943;cursor:pointer;">
+                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#dc2626;cursor:pointer;">
                                     </td>
                                 @endif
                                 <td>{{ $log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('d M Y') : ($log->date ? \Carbon\Carbon::parse($log->date)->format('d M Y') : '') }}</td>
@@ -604,7 +604,7 @@
                             <tr wire:key="dr-nsrdi-{{ $log->id }}">
                                 @if($canDelete ?? false)
                                     <td style="text-align:center;">
-                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#252943;cursor:pointer;">
+                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#dc2626;cursor:pointer;">
                                     </td>
                                 @endif
                                 <td>{{ $log->dailyJobAssignment ? \Carbon\Carbon::parse($log->dailyJobAssignment->date)->format('d M Y') : ($log->plan_date ? \Carbon\Carbon::parse($log->plan_date)->format('d M Y') : '') }}</td>
@@ -703,7 +703,7 @@
                             <tr wire:key="dr-cml-{{ $log->id }}">
                                 @if($canDelete ?? false)
                                     <td style="text-align:center;">
-                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#252943;cursor:pointer;">
+                                        <input type="checkbox" wire:model.live="selectedLogs" value="{{ $log->id }}" style="width:1rem;height:1rem;accent-color:#dc2626;cursor:pointer;">
                                     </td>
                                 @endif
                                 <td>{{ $log->date ? \Carbon\Carbon::parse($log->date)->format('d M Y') : '' }}</td>

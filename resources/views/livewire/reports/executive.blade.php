@@ -105,7 +105,7 @@
         <div class="cbm-kpi-card mod-card-blue">
             <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem; position:relative; z-index:1;">
                 <span class="cbm-kpi-label" style="color:rgba(255,255,255,.88);">Pillar 1: Cabin Maintenance</span>
-                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:#E3FF3B; color:#17161B;">
+                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:#D2FC59; color:#17161B;">
                     {{ $report['kpis']['cbm']['rate'] }}% Rate
                 </span>
             </div>
@@ -147,7 +147,7 @@
         <div class="cbm-kpi-card">
             <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
                 <span class="cbm-kpi-label">Pillar 3: Aircraft Cleaning</span>
-                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:#E3FF3B; color:#17161B;">
+                <span style="padding:.2rem .58rem; border-radius:999px; font-size:.73rem; font-weight:800; background:#D2FC59; color:#17161B;">
                     {{ $report['kpis']['cleaning']['rate'] }}% Closed
                 </span>
             </div>
@@ -168,7 +168,7 @@
         <div class="cbm-kpi-card mod-card-lavender">
             <div class="cbm-kpi-header" style="display:flex; justify-content:space-between; align-items:center; gap:.5rem;">
                 <span class="cbm-kpi-label" style="color:var(--cbm-lavender-text);">Total Production Man-Hours</span>
-                <div class="cbm-kpi-icon-badge" style="background:#E3FF3B; color:#17161B; border-radius:999px; width:1.95rem; height:1.95rem;">
+                <div class="cbm-kpi-icon-badge" style="background:#D2FC59; color:#17161B; border-radius:999px; width:1.95rem; height:1.95rem;">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm.75-13a.75.75 0 00-1.5 0v5c0 .414.336.75.75.75h4a.75.75 0 000-1.5h-3.25V5z" clip-rule="evenodd"/></svg>
                 </div>
             </div>
@@ -437,12 +437,12 @@
                     @endif
                 @endforeach
                 <div style="display:inline-flex;gap:.2rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
-                    <button type="button" @click="viewMode = 'items'" :style="{ background: viewMode === 'items' ? 'var(--cbm-lime, #E3FF3B)' : 'transparent', color: viewMode === 'items' ? 'var(--cbm-lime-text, #17161B)' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">By Defect</button>
-                    <button type="button" @click="viewMode = 'areas'" :style="{ background: viewMode === 'areas' ? 'var(--cbm-lime, #E3FF3B)' : 'transparent', color: viewMode === 'areas' ? 'var(--cbm-lime-text, #17161B)' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">By Aircraft Area</button>
+                    <button type="button" @click="viewMode = 'items'" :style="{ background: viewMode === 'items' ? 'var(--cbm-lime, #D2FC59)' : 'transparent', color: viewMode === 'items' ? 'var(--cbm-lime-text, #17161B)' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">By Defect</button>
+                    <button type="button" @click="viewMode = 'areas'" :style="{ background: viewMode === 'areas' ? 'var(--cbm-lime, #D2FC59)' : 'transparent', color: viewMode === 'areas' ? 'var(--cbm-lime-text, #17161B)' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .55rem;font-size:.7rem;font-weight:700;cursor:pointer;">By Aircraft Area</button>
                 </div>
                 <div x-show="viewMode === 'items'" style="display:inline-flex;gap:.2rem;background:var(--cbm-bg-subtle);padding:.15rem;border-radius:.45rem;border:1px solid var(--cbm-card-border);">
-                    <button type="button" @click="limit = 10" :style="{ background: limit === 10 ? 'var(--cbm-blue, #33A4FA)' : 'transparent', color: limit === 10 ? '#FFFFFF' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .5rem;font-size:.7rem;font-weight:700;cursor:pointer;">Top 10</button>
-                    <button type="button" @click="limit = 15" :style="{ background: limit === 15 ? 'var(--cbm-blue, #33A4FA)' : 'transparent', color: limit === 15 ? '#FFFFFF' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .5rem;font-size:.7rem;font-weight:700;cursor:pointer;">Top 15</button>
+                    <button type="button" @click="limit = 10" :style="{ background: limit === 10 ? 'var(--cbm-blue, #5B7FFF)' : 'transparent', color: limit === 10 ? '#FFFFFF' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .5rem;font-size:.7rem;font-weight:700;cursor:pointer;">Top 10</button>
+                    <button type="button" @click="limit = 15" :style="{ background: limit === 15 ? 'var(--cbm-blue, #5B7FFF)' : 'transparent', color: limit === 15 ? '#FFFFFF' : 'var(--cbm-text-muted)' }" style="border:0;border-radius:.3rem;padding:.18rem .5rem;font-size:.7rem;font-weight:700;cursor:pointer;">Top 15</button>
                 </div>
             </div>
         </div>

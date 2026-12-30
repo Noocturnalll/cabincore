@@ -68,7 +68,7 @@
                             </td>
                             <td>{{ $mov->balance_before }} -> {{ $mov->balance_after }}</td>
                             <td>
-                                <strong style="color: {{ $mov->qty_change > 0 ? '#3A4EFB' : ($mov->qty_change < 0 ? '#252943' : 'inherit') }}">
+                                <strong style="color: {{ $mov->qty_change > 0 ? '#10b981' : ($mov->qty_change < 0 ? '#ef4444' : 'inherit') }}">
                                     {{ $mov->qty_change > 0 ? '+' : '' }}{{ $mov->qty_change }}
                                 </strong>
                             </td>
@@ -182,8 +182,8 @@
                     </tr>
                     <tr>
                         @foreach($months as $m)
-                            <th style="text-align: center; border-left: 1px solid var(--cbm-border); font-size: 0.75rem; color: #3A4EFB;">Masuk</th>
-                            <th style="text-align: center; border-left: 1px solid var(--cbm-border); font-size: 0.75rem; color: #252943;">Keluar</th>
+                            <th style="text-align: center; border-left: 1px solid var(--cbm-border); font-size: 0.75rem; color: #10b981;">Masuk</th>
+                            <th style="text-align: center; border-left: 1px solid var(--cbm-border); font-size: 0.75rem; color: #ef4444;">Keluar</th>
                         @endforeach
                     </tr>
                 </thead>
@@ -199,10 +199,10 @@
                                     $in = $item->trx_data[$m]['in'] ?? 0;
                                     $out = $item->trx_data[$m]['out'] ?? 0;
                                 @endphp
-                                <td style="text-align: center; border-left: 1px solid var(--cbm-border); color: {{ $in > 0 ? '#3A4EFB' : 'var(--cbm-text-muted)' }};">
+                                <td style="text-align: center; border-left: 1px solid var(--cbm-border); color: {{ $in > 0 ? '#10b981' : 'var(--cbm-text-muted)' }};">
                                     {{ $in > 0 ? $in : '-' }}
                                 </td>
-                                <td style="text-align: center; border-left: 1px solid var(--cbm-border); color: {{ $out > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">
+                                <td style="text-align: center; border-left: 1px solid var(--cbm-border); color: {{ $out > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">
                                     {{ $out > 0 ? $out : '-' }}
                                 </td>
                             @endforeach

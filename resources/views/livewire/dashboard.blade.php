@@ -82,7 +82,7 @@
             <div class="cbm-greeting-sub">Cabin Maintenance Operations &middot; {{ $stationScope }}</div>
         </div>
         <div class="cbm-range-pill">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;color:#E3FF3B;"><path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd" /></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:1rem;height:1rem;color:var(--cbm-blue);"><path fill-rule="evenodd" d="M5.75 2a.75.75 0 01.75.75V4h7V2.75a.75.75 0 011.5 0V4h.25A2.75 2.75 0 0118 6.75v8.5A2.75 2.75 0 0115.25 18H4.75A2.75 2.75 0 012 15.25v-8.5A2.75 2.75 0 014.75 4H5V2.75A.75.75 0 015.75 2zm-1 5.5c-.69 0-1.25.56-1.25 1.25v6.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25v-6.5c0-.69-.56-1.25-1.25-1.25H4.75z" clip-rule="evenodd" /></svg>
             Data: {{ $targetDateFormatted }}
         </div>
     </div>
@@ -166,7 +166,7 @@
 <div class="cbm-tabs-container cbm-tabs-nav">
     <button type="button" class="cbm-tab-btn active" data-target="sec-overview">Overview &amp; Insights</button>
     @if(!empty($stats['recurring_ns']))
-        <button type="button" class="cbm-tab-btn" data-target="sec-recurring-ns" style="color: #252943;">Recurring NS</button>
+        <button type="button" class="cbm-tab-btn" data-target="sec-recurring-ns" style="color: #ef4444;">Recurring NS</button>
     @endif
     <button type="button" class="cbm-tab-btn" data-target="sec-dja">DJA &amp; Unplanned</button>
     @if($has('cml') || $has('ict'))
@@ -286,22 +286,22 @@
 
 @if(!empty($stats['recurring_ns']) && count($stats['recurring_ns']) > 0)
 {{-- ════ SECTION: RECURRING NO SPARE (WARNING) ════ --}}
-<div id="sec-recurring-ns" class="cbm-section-title cbm-section" style="scroll-margin-top: 8.125rem; color: #252943; margin-top: 0; margin-bottom: 1rem;">
+<div id="sec-recurring-ns" class="cbm-section-title cbm-section" style="scroll-margin-top: 8.125rem; color: #ef4444; margin-top: 0; margin-bottom: 1rem;">
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" style="width:1.125rem;height:1.125rem;"><path fill-rule="evenodd" d="M9.401 3.003c1.155-2 4.043-2 5.197 0l7.355 12.748c1.154 2-.29 4.5-2.599 4.5H4.645c-2.309 0-3.752-2.5-2.598-4.5L9.4 3.003zM12 8.25a.75.75 0 01.75.75v3.75a.75.75 0 01-1.5 0V9a.75.75 0 01.75-.75zm0 8.25a.75.75 0 100-1.5.75.75 0 000 1.5z" clip-rule="evenodd" /></svg>
     Recurring "No Spare" Warning
 </div>
 <div style="background: rgba(239, 68, 68, 0.05); border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 1rem; padding: 1.25rem; margin-bottom: 1.5rem; display: flex; flex-direction: column; gap: 1rem;">
-    <div style="font-size: 0.8rem; color: #252943; font-weight: 600;">Terdapat NSRDI yang dirilis kembali namun sebelumnya berstatus NO SPARE dalam 30 hari terakhir.</div>
+    <div style="font-size: 0.8rem; color: #ef4444; font-weight: 600;">Terdapat NSRDI yang dirilis kembali namun sebelumnya berstatus NO SPARE dalam 30 hari terakhir.</div>
     <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 1rem;">
         @foreach($stats['recurring_ns'] as $ns)
-            <div style="background: var(--cbm-card-bg); border: 1px solid rgba(239,68,68,0.3); border-radius: 0.75rem; padding: 1rem; box-shadow: 0 4px 0.75rem rgba(0,0,0,0.05); border-left: 4px solid #252943;">
+            <div style="background: var(--cbm-card-bg); border: 1px solid rgba(239,68,68,0.3); border-radius: 0.75rem; padding: 1rem; box-shadow: 0 4px 0.75rem rgba(0,0,0,0.05); border-left: 4px solid #ef4444;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 0.5rem;">
                     <span style="font-weight: 800; font-size: 0.9rem; color: var(--cbm-text);">{{ $ns->nsrdi_number }}</span>
-                    <span style="font-size: 0.7rem; font-weight: 700; background: rgba(239,68,68,0.1); color: #252943; padding: 0.2rem 0.5rem; border-radius: 6.1875rem;">{{ $ns->aircraft_registration ?? 'N/A' }}</span>
+                    <span style="font-size: 0.7rem; font-weight: 700; background: rgba(239,68,68,0.1); color: #ef4444; padding: 0.2rem 0.5rem; border-radius: 6.1875rem;">{{ $ns->aircraft_registration ?? 'N/A' }}</span>
                 </div>
                 <div style="font-size: 0.75rem; color: var(--cbm-text-muted); margin-bottom: 0.75rem; line-height: 1.4;"><x-text-popup :text="$ns->description" /></div>
                 <div style="font-size: 0.7rem; color: var(--cbm-text); background: rgba(0,0,0,0.1); padding: 0.5rem; border-radius: 0.5rem;">
-                    <div style="margin-bottom: 0.25rem;"><strong>Previous Status ({{ \Carbon\Carbon::parse($ns->past_ns_date)->format('d M') }}):</strong> <span style="color:#252943;">{{ $ns->past_ns_reason }}</span></div>
+                    <div style="margin-bottom: 0.25rem;"><strong>Previous Status ({{ \Carbon\Carbon::parse($ns->past_ns_date)->format('d M') }}):</strong> <span style="color:#ef4444;">{{ $ns->past_ns_reason }}</span></div>
                     <div><strong>Current Release:</strong> {{ \Carbon\Carbon::parse($ns->plan_date ?? $ns->report_date)->format('d M') }} ({{ $ns->status }})</div>
                 </div>
             </div>
@@ -324,7 +324,7 @@
                     <span class="cbm-hero-pill">{{ $acData['dci_close_rate'] ?? 0 }}%</span>
                 </div>
                 @if(!empty($advancedAnalytics['sparklines']['ac']))
-                    {!! $renderSpark($advancedAnalytics['sparklines']['ac'], '#FFFFFF') !!}
+                    {!! $renderSpark($advancedAnalytics['sparklines']['ac'], '#365CF5') !!}
                 @endif
             </div>
             <div class="cbm-kpi-sub">{{ $acData['dci_closed'] ?? 0 }} Closed @if($numDays > 1) &middot; Avg {{ round(($acData['dci_closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
@@ -344,7 +344,7 @@
                     <span class="cbm-hero-pill">{{ $acData['dce_close_rate'] ?? 0 }}%</span>
                 </div>
                 @if(!empty($advancedAnalytics['sparklines']['ac']))
-                    {!! $renderSpark($advancedAnalytics['sparklines']['ac'], '#17161B') !!}
+                    {!! $renderSpark($advancedAnalytics['sparklines']['ac'], '#365CF5') !!}
                 @endif
             </div>
             <div class="cbm-kpi-sub">{{ $acData['dce_closed'] ?? 0 }} Closed @if($numDays > 1) &middot; Avg {{ round(($acData['dce_closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
@@ -359,9 +359,9 @@
         <div style="flex:1;min-width:0;">
             <div class="cbm-kpi-label">WO Production</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
-                <div class="cbm-kpi-value">{{ number_format($pwWo['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-lavender-text);">tasks</span></div>
+                <div class="cbm-kpi-value">{{ number_format($pwWo['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">tasks</span></div>
                 @if(!empty($advancedAnalytics['sparklines']['hours']))
-                    {!! $renderSpark($advancedAnalytics['sparklines']['hours'], '#33A4FA') !!}
+                    {!! $renderSpark($advancedAnalytics['sparklines']['hours'], '#365CF5') !!}
                 @endif
             </div>
             <div class="cbm-kpi-sub">{{ number_format($pwWo['closed'] ?? 0) }} Closed &middot; {{ $pwWo['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($pwWo['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
@@ -378,7 +378,7 @@
             <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
                 <div class="cbm-kpi-value">{{ number_format($pwDmi['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">tasks</span></div>
                 @if(!empty($advancedAnalytics['sparklines']['unplanned']))
-                    {!! $renderSpark($advancedAnalytics['sparklines']['unplanned'], '#33A4FA') !!}
+                    {!! $renderSpark($advancedAnalytics['sparklines']['unplanned'], '#365CF5') !!}
                 @endif
             </div>
             <div class="cbm-kpi-sub">{{ number_format($pwDmi['closed'] ?? 0) }} Closed &middot; {{ $pwDmi['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($pwDmi['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
@@ -395,7 +395,7 @@
             <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
                 <div class="cbm-kpi-value">{{ number_format($pwNsrdi['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">tasks</span></div>
                 @if(!empty($advancedAnalytics['sparklines']['dja']))
-                    {!! $renderSpark($advancedAnalytics['sparklines']['dja'], '#33A4FA') !!}
+                    {!! $renderSpark($advancedAnalytics['sparklines']['dja'], '#365CF5') !!}
                 @endif
             </div>
             <div class="cbm-kpi-sub">{{ number_format($pwNsrdi['closed'] ?? 0) }} Closed &middot; {{ $pwNsrdi['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($pwNsrdi['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
@@ -410,9 +410,9 @@
         <div style="flex:1;min-width:0;">
             <div class="cbm-kpi-label">CML Defect</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
-                <div class="cbm-kpi-value">{{ number_format($cmlData['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-lavender-text);">reports</span></div>
+                <div class="cbm-kpi-value">{{ number_format($cmlData['total'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">reports</span></div>
                 @if(!empty($advancedAnalytics['sparklines']['dja']))
-                    {!! $renderSpark($advancedAnalytics['sparklines']['dja'], '#33A4FA') !!}
+                    {!! $renderSpark($advancedAnalytics['sparklines']['dja'], '#365CF5') !!}
                 @endif
             </div>
             <div class="cbm-kpi-sub">{{ number_format($cmlData['closed'] ?? 0) }} Closed &middot; {{ $cmlData['rate'] ?? 0 }}% rate @if($numDays > 1) &middot; Avg {{ round(($cmlData['closed'] ?? 0) / $numDays, 1) }}/hari @endif</div>
@@ -436,7 +436,7 @@
         <div style="flex:1;min-width:0;">
             <div class="cbm-kpi-label">Specialist Production</div>
             <div style="display:flex;align-items:center;justify-content:space-between;gap:.5rem;">
-                <div class="cbm-kpi-value">{{ number_format($spDashProd['output'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-lavender-text);">output</span></div>
+                <div class="cbm-kpi-value">{{ number_format($spDashProd['output'] ?? 0) }} <span style="font-size:.82rem;color:var(--cbm-text-muted);">output</span></div>
                 <span class="cbm-hero-pill" style="font-size:.66rem;">{{ $spDashProd['label'] ?? ucfirst($spDashKey) }}</span>
             </div>
             <div class="cbm-kpi-sub">In {{ number_format($spDashProd['incoming'] ?? 0) }} &middot; Repair Done {{ number_format($spDashProd['completed'] ?? 0) }} &middot; Robbing {{ number_format($spDashProd['robbing'] ?? 0) }} &middot; Aktif {{ number_format($spDash['in_repair'] ?? 0) }}</div>
@@ -513,7 +513,7 @@
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
                 <span>Unplanned Completed: {{ $pwUnp['total'] ?? 0 }}</span>
-                <span style="font-weight:700; color:#3A4EFB;">100%</span>
+                <span style="font-weight:700; color:#10b981;">100%</span>
             </div>
             <div class="cbm-progress-track">
                 <div class="cbm-progress-fill" style="width:{{ ($pwUnp['total'] ?? 0) > 0 ? 100 : 0 }}%;background:var(--cbm-status-success);"></div>
@@ -538,7 +538,7 @@
         <div class="cbm-progress-bar-wrap">
             <div class="cbm-progress-label">
                 <span>Closed: {{ $pwCons['closed'] ?? 0 }} | Open: {{ $pwCons['open'] ?? 0 }}</span>
-                <span style="font-weight:700; color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwCons['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
+                <span style="font-weight:700; color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#10b981' : (($pwCons['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
             </div>
             <div class="cbm-progress-track">
                 <div class="cbm-progress-fill" style="width:{{ $pwCons['rate'] ?? 0 }}%;background:{{ ($pwCons['rate'] ?? 0) >= 80 ? 'var(--cbm-status-success)' : (($pwCons['rate'] ?? 0) >= 50 ? 'var(--cbm-status-warning)' : 'var(--cbm-status-danger)') }};"></div>
@@ -559,8 +559,8 @@
         </div>
         <div style="display:flex;align-items:gap:0.5rem;font-size:0.75rem;">
             <span class="cbm-stat-chip" style="background:rgba(59,130,246,0.15);color:#3b82f6;border-color:rgba(59,130,246,0.3);">DJA: {{ $pwDja['deploy'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="background:rgba(245,158,11,0.15);color:#33A4FA;border-color:rgba(245,158,11,0.3);">Unplanned: {{ $pwUnp['total'] ?? 0 }}</span>
-            <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15);color:#3A4EFB;border-color:rgba(16,185,129,0.3);">Total: {{ $pwCons['total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="background:rgba(245,158,11,0.15);color:#f59e0b;border-color:rgba(245,158,11,0.3);">Unplanned: {{ $pwUnp['total'] ?? 0 }}</span>
+            <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15);color:#10b981;border-color:rgba(16,185,129,0.3);">Total: {{ $pwCons['total'] ?? 0 }}</span>
         </div>
     </div>
 
@@ -587,20 +587,20 @@
                         WO
                     </td>
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;">{{ $pwWo['dja_deploy'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#3A4EFB;font-weight:600;">{{ $pwWo['dja_closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwWo['dja_open'] ?? 0) > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwWo['dja_open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:600;">{{ $pwWo['dja_closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwWo['dja_open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwWo['dja_open'] ?? 0 }}</td>
                     
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;border-left:1px solid var(--cbm-card-border);">{{ $pwWo['unplanned_total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;border-left:1px solid var(--cbm-card-border);">{{ $pwWo['unplanned_total'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#3b82f6;border-left:1px solid var(--cbm-card-border);background:rgba(59,130,246,0.04);">{{ $pwWo['total'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;background:rgba(59,130,246,0.04);">{{ $pwWo['closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwWo['dja_open'] ?? 0) > 0 ? '#252943' : 'var(--cbm-text-muted)' }};background:rgba(59,130,246,0.04);">{{ $pwWo['dja_open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;background:rgba(59,130,246,0.04);">{{ $pwWo['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwWo['dja_open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};background:rgba(59,130,246,0.04);">{{ $pwWo['dja_open'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:right;">
                         <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;">
-                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwWo['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwWo['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $pwWo['rate'] ?? 0 }}%</span>
+                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwWo['rate'] ?? 0) >= 80 ? '#10b981' : (($pwWo['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwWo['rate'] ?? 0 }}%</span>
                             <div style="width:3.5rem;height:4px;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
-                                <div style="height:100%;width:{{ $pwWo['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwWo['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwWo['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};"></div>
+                                <div style="height:100%;width:{{ $pwWo['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwWo['rate'] ?? 0) >= 80 ? '#10b981' : (($pwWo['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};"></div>
                             </div>
                         </div>
                     </td>
@@ -609,24 +609,24 @@
                 {{-- DMI Row --}}
                 <tr class="cbm-row-hover" style="border-bottom:1px solid var(--cbm-divider);">
                     <td style="padding:0.75rem 0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
-                        <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:2px;background:#33A4FA;"></span>
+                        <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:2px;background:#f59e0b;"></span>
                         DMI
                     </td>
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;">{{ $pwDmi['dja_deploy'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#3A4EFB;font-weight:600;">{{ $pwDmi['dja_closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwDmi['dja_open'] ?? 0) > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwDmi['dja_open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:600;">{{ $pwDmi['dja_closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwDmi['dja_open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwDmi['dja_open'] ?? 0 }}</td>
                     
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;border-left:1px solid var(--cbm-card-border);">{{ $pwDmi['unplanned_total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;border-left:1px solid var(--cbm-card-border);">{{ $pwDmi['unplanned_total'] ?? 0 }}</td>
                     
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#33A4FA;border-left:1px solid var(--cbm-card-border);background:rgba(245,158,11,0.04);">{{ $pwDmi['total'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;background:rgba(245,158,11,0.04);">{{ $pwDmi['closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwDmi['dja_open'] ?? 0) > 0 ? '#252943' : 'var(--cbm-text-muted)' }};background:rgba(245,158,11,0.04);">{{ $pwDmi['dja_open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#f59e0b;border-left:1px solid var(--cbm-card-border);background:rgba(245,158,11,0.04);">{{ $pwDmi['total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;background:rgba(245,158,11,0.04);">{{ $pwDmi['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwDmi['dja_open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};background:rgba(245,158,11,0.04);">{{ $pwDmi['dja_open'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:right;">
                         <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;">
-                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwDmi['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwDmi['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $pwDmi['rate'] ?? 0 }}%</span>
+                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwDmi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwDmi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwDmi['rate'] ?? 0 }}%</span>
                             <div style="width:3.5rem;height:4px;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
-                                <div style="height:100%;width:{{ $pwDmi['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwDmi['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwDmi['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};"></div>
+                                <div style="height:100%;width:{{ $pwDmi['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwDmi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwDmi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};"></div>
                             </div>
                         </div>
                     </td>
@@ -639,20 +639,20 @@
                         NSRDI
                     </td>
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;">{{ $pwNsrdi['dja_deploy'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#3A4EFB;font-weight:600;">{{ $pwNsrdi['dja_closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwNsrdi['dja_open'] ?? 0) > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwNsrdi['dja_open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:600;">{{ $pwNsrdi['dja_closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwNsrdi['dja_open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:600;">{{ $pwNsrdi['dja_open'] ?? 0 }}</td>
                     
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;border-left:1px solid var(--cbm-card-border);">{{ $pwNsrdi['unplanned_total'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;border-left:1px solid var(--cbm-card-border);">{{ $pwNsrdi['unplanned_total'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#6366f1;border-left:1px solid var(--cbm-card-border);background:rgba(99,102,241,0.04);">{{ $pwNsrdi['total'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;background:rgba(99,102,241,0.04);">{{ $pwNsrdi['closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwNsrdi['dja_open'] ?? 0) > 0 ? '#252943' : 'var(--cbm-text-muted)' }};background:rgba(99,102,241,0.04);">{{ $pwNsrdi['dja_open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;background:rgba(99,102,241,0.04);">{{ $pwNsrdi['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwNsrdi['dja_open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};background:rgba(99,102,241,0.04);">{{ $pwNsrdi['dja_open'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:right;">
                         <div style="display:flex;align-items:center;justify-content:flex-end;gap:0.5rem;">
-                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwNsrdi['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwNsrdi['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $pwNsrdi['rate'] ?? 0 }}%</span>
+                            <span style="font-weight:700;font-size:0.75rem;color:{{ ($pwNsrdi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwNsrdi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwNsrdi['rate'] ?? 0 }}%</span>
                             <div style="width:3.5rem;height:4px;border-radius:9999px;background:var(--cbm-divider);overflow:hidden;">
-                                <div style="height:100%;width:{{ $pwNsrdi['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwNsrdi['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwNsrdi['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};"></div>
+                                <div style="height:100%;width:{{ $pwNsrdi['rate'] ?? 0 }}%;transition:width .5s cubic-bezier(.22,1,.36,1);background:{{ ($pwNsrdi['rate'] ?? 0) >= 80 ? '#10b981' : (($pwNsrdi['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};"></div>
                             </div>
                         </div>
                     </td>
@@ -664,19 +664,19 @@
                         TOTAL DJA
                     </td>
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;color:#3b82f6;">{{ $pwDja['deploy'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#3A4EFB;font-weight:700;">{{ $pwDja['closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};font-weight:700;">{{ $pwDja['open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:#10b981;font-weight:700;">{{ $pwDja['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};font-weight:700;">{{ $pwDja['open'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:center;color:var(--cbm-text-muted);border-left:1px solid var(--cbm-card-border);">
                         -
                     </td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:800;border-left:1px solid var(--cbm-card-border);">{{ $pwDja['deploy'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#3A4EFB;">{{ $pwDja['closed'] ?? 0 }}</td>
-                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:#10b981;">{{ $pwDja['closed'] ?? 0 }}</td>
+                    <td style="padding:0.75rem 0.875rem;text-align:center;font-weight:700;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
                     
                     <td style="padding:0.75rem 0.875rem;text-align:right;">
-                        <span style="font-weight:800;color:{{ ($pwDja['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwDja['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $pwDja['rate'] ?? 0 }}%</span>
+                        <span style="font-weight:800;color:{{ ($pwDja['rate'] ?? 0) >= 80 ? '#10b981' : (($pwDja['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwDja['rate'] ?? 0 }}%</span>
                     </td>
                 </tr>
 
@@ -686,17 +686,17 @@
                         GRAND TOTAL
                     </td>
                     <td style="padding:0.875rem;text-align:center;color:#3b82f6;">{{ $pwDja['deploy'] ?? 0 }}</td>
-                    <td style="padding:0.875rem;text-align:center;color:#3A4EFB;">{{ $pwDja['closed'] ?? 0 }}</td>
-                    <td style="padding:0.875rem;text-align:center;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;color:#10b981;">{{ $pwDja['closed'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
                     
-                    <td style="padding:0.875rem;text-align:center;border-left:1px solid var(--cbm-card-border);color:#3A4EFB;">{{ $pwUnp['total'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;border-left:1px solid var(--cbm-card-border);color:#10b981;">{{ $pwUnp['total'] ?? 0 }}</td>
                     
-                    <td style="padding:0.875rem;text-align:center;border-left:1px solid var(--cbm-card-border);font-size:0.95rem;color:#3A4EFB;">{{ $pwCons['total'] ?? 0 }}</td>
-                    <td style="padding:0.875rem;text-align:center;font-size:0.95rem;color:#3A4EFB;">{{ $pwCons['closed'] ?? 0 }}</td>
-                    <td style="padding:0.875rem;text-align:center;font-size:0.95rem;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#252943' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;border-left:1px solid var(--cbm-card-border);font-size:0.95rem;color:#10b981;">{{ $pwCons['total'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;font-size:0.95rem;color:#10b981;">{{ $pwCons['closed'] ?? 0 }}</td>
+                    <td style="padding:0.875rem;text-align:center;font-size:0.95rem;color:{{ ($pwDja['open'] ?? 0) > 0 ? '#ef4444' : 'var(--cbm-text-muted)' }};">{{ $pwDja['open'] ?? 0 }}</td>
                     
                     <td style="padding:0.875rem;text-align:right;">
-                        <span style="font-size:0.95rem;font-weight:800;color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#3A4EFB' : (($pwCons['rate'] ?? 0) >= 50 ? '#33A4FA' : '#252943') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
+                        <span style="font-size:0.95rem;font-weight:800;color:{{ ($pwCons['rate'] ?? 0) >= 80 ? '#10b981' : (($pwCons['rate'] ?? 0) >= 50 ? '#f59e0b' : '#ef4444') }};">{{ $pwCons['rate'] ?? 0 }}%</span>
                     </td>
                 </tr>
             </tbody>
@@ -769,12 +769,12 @@
             </div>
             <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.5rem; padding:0.75rem 1rem;">
                 <div style="font-size:0.7rem; color:var(--cbm-text-muted); font-weight:600; text-transform:uppercase;">Total Selesai (Closed)</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#3A4EFB; margin-top:0.2rem;">{{ $aocSummary['closed'] }} <span style="font-size:0.75rem; font-weight:500; color:var(--cbm-text-muted);">closed</span></div>
-                <div style="font-size:0.68rem; color:{{ $aocSummary['open'] > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">Sisa Open: {{ $aocSummary['open'] }} item</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#10b981; margin-top:0.2rem;">{{ $aocSummary['closed'] }} <span style="font-size:0.75rem; font-weight:500; color:var(--cbm-text-muted);">closed</span></div>
+                <div style="font-size:0.68rem; color:{{ $aocSummary['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }}; margin-top:0.25rem;">Sisa Open: {{ $aocSummary['open'] }} item</div>
             </div>
             <div style="background:var(--cbm-bg-subtle); border:1px solid var(--cbm-card-border); border-radius:0.5rem; padding:0.75rem 1rem;">
                 <div style="font-size:0.7rem; color:var(--cbm-text-muted); font-weight:600; text-transform:uppercase;">Close Rate</div>
-                <div style="font-size:1.4rem; font-weight:800; color:{{ $aocSummary['deploy'] == 0 ? 'var(--cbm-text)' : ($aocSummary['rate'] >= 95 ? '#3A4EFB' : ($aocSummary['rate'] >= 80 ? '#33A4FA' : '#252943')) }}; margin-top:0.2rem;">{{ $aocSummary['deploy'] == 0 ? '-' : $aocSummary['rate'].'%' }}</div>
+                <div style="font-size:1.4rem; font-weight:800; color:{{ $aocSummary['deploy'] == 0 ? 'var(--cbm-text)' : ($aocSummary['rate'] >= 95 ? '#10b981' : ($aocSummary['rate'] >= 80 ? '#f59e0b' : '#ef4444')) }}; margin-top:0.2rem;">{{ $aocSummary['deploy'] == 0 ? '-' : $aocSummary['rate'].'%' }}</div>
                 <div style="font-size:0.68rem; color:var(--cbm-text-muted); margin-top:0.25rem;">Closed dibagi deploy. Target &ge; 95%</div>
             </div>
         </div>
@@ -787,8 +787,8 @@
                         <th style="padding:0.65rem 0.85rem; font-weight:700;">AOC / AIRLINE</th>
                         <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Target Capacity</th>
                         <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Deployed</th>
-                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center; color:#3A4EFB;">Closed</th>
-                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center; color:#252943;">Open</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center; color:#10b981;">Closed</th>
+                        <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center; color:#ef4444;">Open</th>
                         <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">CBM</th>
                         <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">Painting</th>
                         <th style="padding:0.65rem 0.85rem; font-weight:700; text-align:center;">IRR — Flight</th>
@@ -806,26 +806,26 @@
                         </td>
                         <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:700; color:#38bdf8;">{{ $aoc['target_capacity'] }} {{ $streamUnit }}</td>
                         <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:700;">{{ $aoc['deploy'] }}</td>
-                        <td style="padding:0.65rem 0.85rem; text-align:center; color:#3A4EFB; font-weight:600;">{{ $aoc['closed'] }}</td>
-                        <td style="padding:0.65rem 0.85rem; text-align:center; color:{{ $aoc['open'] > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }}; font-weight:600;">{{ $aoc['open'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; color:#10b981; font-weight:600;">{{ $aoc['closed'] }}</td>
+                        <td style="padding:0.65rem 0.85rem; text-align:center; color:{{ $aoc['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }}; font-weight:600;">{{ $aoc['open'] }}</td>
                         <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:600;">{{ $aoc['cbm'] }}</td>
                         <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:600;">{{ $aoc['painting'] }}</td>
                         <td style="padding:0.65rem 0.85rem; text-align:center; font-weight:600; color:{{ $aoc['irr'] > 0 ? '#38bdf8' : 'var(--cbm-text-muted)' }};">{{ $aoc['irr'] }}</td>
                         <td style="padding:0.65rem 0.85rem; text-align:right;">
                             <div style="display:flex; align-items:center; justify-content:flex-end; gap:0.5rem;">
-                                <span style="font-weight:700; font-size:0.78rem; color:{{ $aoc['rate'] >= 95 ? '#3A4EFB' : ($aoc['rate'] >= 80 ? '#33A4FA' : '#252943') }};">{{ $aoc['rate'] }}%</span>
+                                <span style="font-weight:700; font-size:0.78rem; color:{{ $aoc['rate'] >= 95 ? '#10b981' : ($aoc['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};">{{ $aoc['rate'] }}%</span>
                                 <div style="width:3.5rem; height:4px; border-radius:9999px; background:var(--cbm-divider); overflow:hidden;">
-                                    <div style="height:100%; width:{{ $aoc['rate'] }}%; background:{{ $aoc['rate'] >= 95 ? '#3A4EFB' : ($aoc['rate'] >= 80 ? '#33A4FA' : '#252943') }};"></div>
+                                    <div style="height:100%; width:{{ $aoc['rate'] }}%; background:{{ $aoc['rate'] >= 95 ? '#10b981' : ($aoc['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};"></div>
                                 </div>
                             </div>
                         </td>
                         <td style="padding:0.65rem 0.85rem; text-align:center;">
                             @if($aoc['rate'] >= 90)
-                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(16,185,129,0.15); color:#3A4EFB; border:1px solid rgba(16,185,129,0.3);">
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(16,185,129,0.15); color:#10b981; border:1px solid rgba(16,185,129,0.3);">
                                     ✓ HITS
                                 </span>
                             @else
-                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(239,68,68,0.15); color:#252943; border:1px solid rgba(239,68,68,0.3);">
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(239,68,68,0.15); color:#ef4444; border:1px solid rgba(239,68,68,0.3);">
                                     ✕ MISSES
                                 </span>
                             @endif
@@ -838,19 +838,19 @@
                         <td style="padding:0.75rem 0.85rem; color:var(--cbm-text);">TOTAL LION GROUP</td>
                         <td style="padding:0.75rem 0.85rem; text-align:center; color:#38bdf8;">{{ $aocSummary['target_capacity'] }} {{ $streamUnit }}</td>
                         <td style="padding:0.75rem 0.85rem; text-align:center;">{{ $aocSummary['deploy'] }}</td>
-                        <td style="padding:0.75rem 0.85rem; text-align:center; color:#3A4EFB;">{{ $aocSummary['closed'] }}</td>
-                        <td style="padding:0.75rem 0.85rem; text-align:center; color:{{ $aocSummary['open'] > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};">{{ $aocSummary['open'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center; color:#10b981;">{{ $aocSummary['closed'] }}</td>
+                        <td style="padding:0.75rem 0.85rem; text-align:center; color:{{ $aocSummary['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">{{ $aocSummary['open'] }}</td>
                         <td style="padding:0.75rem 0.85rem; text-align:center;">{{ $aocSummary['cbm'] }}</td>
                         <td style="padding:0.75rem 0.85rem; text-align:center;">{{ $aocSummary['painting'] }}</td>
                         <td style="padding:0.75rem 0.85rem; text-align:center; color:#38bdf8;">-</td>
                         <td style="padding:0.75rem 0.85rem; text-align:right;">
-                            <span style="font-size:0.85rem; font-weight:800; color:{{ $aocSummary['rate'] >= 95 ? '#3A4EFB' : ($aocSummary['rate'] >= 80 ? '#33A4FA' : '#252943') }};">{{ $aocSummary['rate'] }}%</span>
+                            <span style="font-size:0.85rem; font-weight:800; color:{{ $aocSummary['rate'] >= 95 ? '#10b981' : ($aocSummary['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};">{{ $aocSummary['rate'] }}%</span>
                         </td>
                         <td style="padding:0.75rem 0.85rem; text-align:center;">
                             @if($aocSummary['rate'] >= 90)
-                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(16,185,129,0.15); color:#3A4EFB;">HITS</span>
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(16,185,129,0.15); color:#10b981;">HITS</span>
                             @else
-                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(239,68,68,0.15); color:#252943;">MISSES</span>
+                                <span style="padding:0.15rem 0.45rem; border-radius:4px; font-size:0.68rem; font-weight:700; background:rgba(239,68,68,0.15); color:#ef4444;">MISSES</span>
                             @endif
                         </td>
                     </tr>
@@ -885,8 +885,8 @@
             </div>
             <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
                 <span class="cbm-stat-chip" style="background:rgba(59,130,246,0.15); color:#3b82f6;">Deploy: {{ $currAoc['deploy'] }}</span>
-                <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15); color:#3A4EFB;">Closed: {{ $currAoc['closed'] }}</span>
-                <span class="cbm-stat-chip" style="background:rgba(245,158,11,0.15); color:#33A4FA;">Open: {{ $currAoc['open'] }}</span>
+                <span class="cbm-stat-chip" style="background:rgba(16,185,129,0.15); color:#10b981;">Closed: {{ $currAoc['closed'] }}</span>
+                <span class="cbm-stat-chip" style="background:rgba(245,158,11,0.15); color:#f59e0b;">Open: {{ $currAoc['open'] }}</span>
                 <span class="cbm-stat-chip" style="background:rgba(99,102,241,0.15); color:#6366f1; font-weight:700;">Close Rate: {{ $currAoc['rate'] }}%</span>
                 @if($currAoc['irr'] > 0)
                     <span class="cbm-stat-chip" style="background:rgba(56,189,248,0.15); color:#38bdf8;" title="Irregularities / flight cancellation (tidak dihitung penalti)">IRR: {{ $currAoc['irr'] }}</span>
@@ -902,8 +902,8 @@
                         <th style="padding:0.5rem 0.75rem; font-weight:700;">Station</th>
                         <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Target Capacity</th>
                         <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Deployed</th>
-                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center; color:#3A4EFB;">Closed</th>
-                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center; color:#252943;">Open</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center; color:#10b981;">Closed</th>
+                        <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center; color:#ef4444;">Open</th>
                         <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">CBM</th>
                         <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">Painting</th>
                         <th style="padding:0.5rem 0.75rem; font-weight:700; text-align:center;">IRR</th>
@@ -933,10 +933,10 @@
                         <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:{{ $hasActivity ? '700' : '500' }};">
                             {{ $stn['deploy'] ?: '-' }}
                         </td>
-                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:600; color:{{ $stn['closed'] > 0 ? '#3A4EFB' : 'var(--cbm-text-muted)' }};">
+                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:600; color:{{ $stn['closed'] > 0 ? '#10b981' : 'var(--cbm-text-muted)' }};">
                             {{ $stn['closed'] ?: '-' }}
                         </td>
-                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:600; color:{{ $stn['open'] > 0 ? '#33A4FA' : 'var(--cbm-text-muted)' }};">
+                        <td style="padding:0.45rem 0.75rem; text-align:center; font-weight:600; color:{{ $stn['open'] > 0 ? '#f59e0b' : 'var(--cbm-text-muted)' }};">
                             {{ $stn['open'] ?: '-' }}
                         </td>
                         <td style="padding:0.45rem 0.75rem; text-align:center; color:var(--cbm-text-muted);">
@@ -950,7 +950,7 @@
                         </td>
                         <td style="padding:0.45rem 0.75rem; text-align:right;">
                             @if($hasActivity)
-                                <span style="font-weight:700; color:{{ $stn['rate'] >= 95 ? '#3A4EFB' : ($stn['rate'] >= 80 ? '#33A4FA' : '#252943') }};">{{ $stn['rate'] }}%</span>
+                                <span style="font-weight:700; color:{{ $stn['rate'] >= 95 ? '#10b981' : ($stn['rate'] >= 80 ? '#f59e0b' : '#ef4444') }};">{{ $stn['rate'] }}%</span>
                             @else
                                 <span style="color:var(--cbm-text-muted); opacity:0.4;">-</span>
                             @endif
@@ -959,9 +959,9 @@
                             @if(! $hasActivity && ! $hasTarget)
                                 <span style="font-size:0.65rem; color:var(--cbm-text-muted); opacity:0.5;">No Schedule</span>
                             @elseif($hasActivity && $stn['rate'] >= 90)
-                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(16,185,129,0.15); color:#3A4EFB;">Optimal</span>
+                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(16,185,129,0.15); color:#10b981;">Optimal</span>
                             @elseif($hasActivity && $stn['open'] > 0)
-                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(245,158,11,0.15); color:#33A4FA;">Active</span>
+                                <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(245,158,11,0.15); color:#f59e0b;">Active</span>
                             @elseif($hasTarget && ! $hasActivity)
                                 <span style="padding:0.1rem 0.35rem; border-radius:3px; font-size:0.65rem; font-weight:700; background:rgba(239,68,68,0.1); color:#f87171;">Pending</span>
                             @else
@@ -1013,7 +1013,7 @@
                 <span>Min</span>
                 <span class="cbm-nsrdi-hm-legend-swatch" style="background:#dcfce7;border:1px solid rgba(0,0,0,0.1);" title="Min deploy"></span>
                 <span class="cbm-nsrdi-hm-legend-swatch" style="background:#86efac;"></span>
-                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#3A4EFB;"></span>
+                <span class="cbm-nsrdi-hm-legend-swatch" style="background:#22c55e;"></span>
                 <span class="cbm-nsrdi-hm-legend-swatch" style="background:#15803d;"></span>
                 <span class="cbm-nsrdi-hm-legend-swatch" style="background:#14532d;" title="Max deploy"></span>
                 <span>Max</span>
@@ -1169,12 +1169,12 @@
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:0.75rem;">
             <div>
                 <div style="font-size:0.875rem;font-weight:700;color:var(--cbm-text);display:flex;align-items:center;gap:0.5rem;">
-                    <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#33A4FA;"></span>
+                    <span style="display:inline-block;width:0.5rem;height:0.5rem;border-radius:9999px;background:#f59e0b;"></span>
                     Open Codes &amp; Reasons
                 </div>
                 <div style="font-size:0.7rem;color:var(--cbm-text-muted);margin-top:0.15rem;">Holding code frequencies</div>
             </div>
-            <span style="font-size:0.75rem;font-weight:700;background:rgba(245,158,11,0.15);color:#252943;padding:0.2rem 0.5rem;border-radius:9999px;">
+            <span style="font-size:0.75rem;font-weight:700;background:rgba(245,158,11,0.15);color:#d97706;padding:0.2rem 0.5rem;border-radius:9999px;">
                 {{ count($stats['open_details'] ?? []) }} Open
             </span>
         </div>
@@ -1184,7 +1184,7 @@
             <div style="font-size:0.7rem;font-weight:700;color:var(--cbm-text-muted);text-transform:uppercase;letter-spacing:0.05em;margin-bottom:0.375rem;">Holding Codes Frequency:</div>
             <div style="display:flex;flex-wrap:wrap;gap:0.375rem;">
                 @forelse($stats['open_codes'] ?? [] as $code => $count)
-                    <span style="display:inline-flex;align-items:center;gap:0.375rem;padding:0.25rem 0.625rem;border-radius:9999px;background:rgba(245,158,11,0.1);color:#252943;font-size:0.75rem;font-weight:700;border:1px solid rgba(245,158,11,0.25);">
+                    <span style="display:inline-flex;align-items:center;gap:0.375rem;padding:0.25rem 0.625rem;border-radius:9999px;background:rgba(245,158,11,0.1);color:#d97706;font-size:0.75rem;font-weight:700;border:1px solid rgba(245,158,11,0.25);">
                         <span>{{ $code }}</span>
                         <span style="background:rgba(245,158,11,0.25);padding:0.05rem 0.375rem;border-radius:9999px;font-size:0.7rem;">{{ $count }}</span>
                     </span>
@@ -1237,7 +1237,7 @@
                             <td style="padding:0.35rem 0.5rem;color:var(--cbm-text-muted);">{{ $item['reg'] }}</td>
                             <td style="padding:0.35rem 0.5rem;font-weight:700;">{{ $item['station'] }}</td>
                             <td style="padding:0.35rem 0.5rem;">
-                                <span style="font-weight:700;color:#252943;">{{ $item['code'] }}</span>
+                                <span style="font-weight:700;color:#d97706;">{{ $item['code'] }}</span>
                             </td>
                             <td style="padding:0.35rem 0.5rem;color:var(--cbm-text-muted);max-width:12rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $item['reason'] }}">
                                 {{ $item['reason'] }}
@@ -1308,7 +1308,7 @@
                 <div x-show="{{ $idx }} < limit" style="padding:0.45rem 0.55rem;border-radius:0.6rem;background:var(--cbm-bg-subtle);border:1px solid var(--cbm-divider);">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.75rem;font-weight:700;margin-bottom:0.25rem;">
                         <div style="display:flex;align-items:center;gap:0.4rem;min-width:0;">
-                            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;border-radius:0.35rem;background:{{ $idx < 3 ? 'rgba(239,68,68,0.14)' : 'rgba(59,130,246,0.12)' }};color:{{ $idx < 3 ? '#252943' : '#2563eb' }};font-size:0.66rem;font-weight:800;flex-shrink:0;">
+                            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;border-radius:0.35rem;background:{{ $idx < 3 ? 'rgba(239,68,68,0.14)' : 'rgba(59,130,246,0.12)' }};color:{{ $idx < 3 ? '#dc2626' : '#2563eb' }};font-size:0.66rem;font-weight:800;flex-shrink:0;">
                                 #{{ $defect['rank'] ?? ($idx + 1) }}
                             </span>
                             <span style="color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="{{ $defect['defect'] ?? $defect['category'] }}">
@@ -1359,7 +1359,7 @@
                 <div style="padding:0.5rem 0.6rem;border-radius:0.6rem;background:var(--cbm-bg-subtle);border:1px solid var(--cbm-divider);">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;font-size:0.76rem;font-weight:700;margin-bottom:0.25rem;">
                         <div style="display:flex;align-items:center;gap:0.4rem;min-width:0;">
-                            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;border-radius:0.35rem;background:{{ $aIdx < 3 ? 'rgba(239,68,68,0.14)' : 'rgba(14,165,233,0.14)' }};color:{{ $aIdx < 3 ? '#252943' : '#0284c7' }};font-size:0.66rem;font-weight:800;flex-shrink:0;">
+                            <span style="display:inline-flex;align-items:center;justify-content:center;width:1.3rem;height:1.3rem;border-radius:0.35rem;background:{{ $aIdx < 3 ? 'rgba(239,68,68,0.14)' : 'rgba(14,165,233,0.14)' }};color:{{ $aIdx < 3 ? '#dc2626' : '#0284c7' }};font-size:0.66rem;font-weight:800;flex-shrink:0;">
                                 #{{ $area['rank'] ?? ($aIdx + 1) }}
                             </span>
                             <span style="color:var(--cbm-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ $area['area'] }}</span>
@@ -1498,7 +1498,7 @@
     {{-- General Cleaning --}}
     <div class="cbm-ac-card">
         <div class="cbm-ac-card-header">
-            <div class="cbm-ac-type-badge" style="background:rgba(34,197,94,.15);color:#3A4EFB;">
+            <div class="cbm-ac-type-badge" style="background:rgba(34,197,94,.15);color:#22c55e;">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width:0.6875rem;height:0.6875rem;"><path fill-rule="evenodd" d="M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401z" clip-rule="evenodd"/></svg>
                 GC
             </div>
@@ -1507,8 +1507,8 @@
         <div class="cbm-ac-stat-row">
             <div class="cbm-ac-big-num">{{ $acData['gc_total'] ?? 0 }}</div>
             <div class="cbm-ac-sub-col">
-                <span class="cbm-ac-sub-item" style="color:#3A4EFB;">Closed {{ $acData['gc_closed'] ?? 0 }}</span>
-                <span class="cbm-ac-sub-item" style="color:#252943;">Open {{ $acData['gc_open'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#10b981;">Closed {{ $acData['gc_closed'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#ef4444;">Open {{ $acData['gc_open'] ?? 0 }}</span>
             </div>
         </div>
     </div>
@@ -1525,8 +1525,8 @@
         <div class="cbm-ac-stat-row">
             <div class="cbm-ac-big-num">{{ $acData['dci_total'] ?? 0 }}</div>
             <div class="cbm-ac-sub-col">
-                <span class="cbm-ac-sub-item" style="color:#3A4EFB;">Closed {{ $acData['dci_closed'] ?? 0 }}</span>
-                <span class="cbm-ac-sub-item" style="color:#252943;">Open {{ $acData['dci_open'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#10b981;">Closed {{ $acData['dci_closed'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#ef4444;">Open {{ $acData['dci_open'] ?? 0 }}</span>
             </div>
         </div>
     </div>
@@ -1543,8 +1543,8 @@
         <div class="cbm-ac-stat-row">
             <div class="cbm-ac-big-num">{{ $acData['dce_total'] ?? 0 }}</div>
             <div class="cbm-ac-sub-col">
-                <span class="cbm-ac-sub-item" style="color:#3A4EFB;">Closed {{ $acData['dce_closed'] ?? 0 }}</span>
-                <span class="cbm-ac-sub-item" style="color:#252943;">Open {{ $acData['dce_open'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#10b981;">Closed {{ $acData['dce_closed'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#ef4444;">Open {{ $acData['dce_open'] ?? 0 }}</span>
             </div>
         </div>
     </div>
@@ -1561,8 +1561,8 @@
         <div class="cbm-ac-stat-row">
             <div class="cbm-ac-big-num">{{ $acData['tc_total'] ?? 0 }}</div>
             <div class="cbm-ac-sub-col">
-                <span class="cbm-ac-sub-item" style="color:#3A4EFB;">Closed {{ $acData['tc_closed'] ?? 0 }}</span>
-                <span class="cbm-ac-sub-item" style="color:#252943;">Open {{ $acData['tc_open'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#10b981;">Closed {{ $acData['tc_closed'] ?? 0 }}</span>
+                <span class="cbm-ac-sub-item" style="color:#ef4444;">Open {{ $acData['tc_open'] ?? 0 }}</span>
             </div>
         </div>
     </div>
@@ -1784,12 +1784,12 @@
                         <div style="position:absolute; left:{{ $leftPct }}%; height:10px; width:2px; background:var(--cbm-text-muted);"></div>
                         <div style="position:absolute; left:{{ $rightPct }}%; height:10px; width:2px; background:var(--cbm-text-muted);"></div>
                         <div style="position:absolute; left:{{ $q1Pct }}%; width:{{ $boxWidthPct }}%; height:14px; background:rgba(59,130,246,.35); border:1px solid #3b82f6; border-radius:2px;"></div>
-                        <div style="position:absolute; left:{{ $medPct }}%; height:18px; width:3px; background:#3A4EFB; border-radius:1px; transform:translateX(-50%);"></div>
+                        <div style="position:absolute; left:{{ $medPct }}%; height:18px; width:3px; background:#10b981; border-radius:1px; transform:translateX(-50%);"></div>
                     </div>
                     <div style="display:flex; justify-content:space-between; font-size:.675rem; color:var(--cbm-text-muted);">
                         <span>Min: {{ $c['min'] }}h</span>
                         <span>Q1: {{ $c['q1'] }}h</span>
-                        <span style="color:#3A4EFB; font-weight:700;">Median: {{ $c['median'] }}h</span>
+                        <span style="color:#10b981; font-weight:700;">Median: {{ $c['median'] }}h</span>
                         <span>Max: {{ $c['max'] }}h</span>
                     </div>
                 </div>
@@ -1887,7 +1887,7 @@
                     <div class="cbm-card-title">Station Performance</div>
                     <div class="cbm-card-sub">Perbandingan penyelesaian task dan tren 6 periode terakhir per station</div>
                 </div>
-                <span class="cbm-stat-chip" style="color:#3A4EFB;">Station Matrix</span>
+                <span class="cbm-stat-chip" style="color:#10b981;">Station Matrix</span>
             </div>
             <div class="cbm-table-chart-wrap">
                 <table class="cbm-table-chart">
@@ -1907,8 +1907,8 @@
                         <tr>
                             <td><strong style="font-size:.875rem;color:var(--cbm-accent);">{{ $row['station'] }}</strong></td>
                             <td>{{ $row['total'] }}</td>
-                            <td style="color:#3A4EFB;font-weight:700;">{{ $row['closed'] }}</td>
-                            <td style="color:#252943;font-weight:700;">{{ $row['open'] }}</td>
+                            <td style="color:#10b981;font-weight:700;">{{ $row['closed'] }}</td>
+                            <td style="color:#ef4444;font-weight:700;">{{ $row['open'] }}</td>
                             <td>
                                 <div style="display:flex; align-items:center; gap:.5rem;">
                                     <div style="flex:1; height:6px; background:var(--cbm-divider); border-radius:3px; overflow:hidden; max-width:60px;">
@@ -1998,8 +1998,8 @@
 
                 {{-- Legend --}}
                 <div class="cbm-legend" style="margin-left:0.25rem;">
-                    <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#3A4EFB;"></div>Closed</div>
-                    <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#33A4FA;"></div>Open</div>
+                    <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#10b981;"></div>Closed</div>
+                    <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#f59e0b;"></div>Open</div>
                 </div>
             </div>
         </div>
@@ -2089,7 +2089,7 @@
                 <div class="cbm-card-sub">GC, DCI, DCE, TC per station</div>
             </div>
             <div class="cbm-legend">
-                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#3A4EFB;"></div>GC</div>
+                <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#22c55e;"></div>GC</div>
                 <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#06b6d4;"></div>DCI</div>
                 <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#6366f1;"></div>DCE</div>
                 <div class="cbm-legend-item"><div class="cbm-legend-dot" style="background:#fb923c;"></div>TC</div>
@@ -2158,7 +2158,7 @@
         </div>
         <div class="cbm-donut-legend">
             <div class="cbm-donut-legend-item">
-                <span class="cbm-dli-left"><span class="cbm-dli-dot" style="background:#3A4EFB;"></span>General Cleaning</span>
+                <span class="cbm-dli-left"><span class="cbm-dli-dot" style="background:#22c55e;"></span>General Cleaning</span>
                 <span class="cbm-dli-val">{{ $acData['gc_total'] ?? 0 }}</span>
             </div>
             <div class="cbm-donut-legend-item">
@@ -2207,7 +2207,7 @@
                 <div class="cbm-card-sub">
                     NSRDI reports exceeding target due date
                     @if(!empty($stats['capacity_summary']['nsrdi_overdue_open']))
-                        &middot; <span style="color:#252943;font-weight:700;">{{ $stats['capacity_summary']['nsrdi_overdue_open'] }} open</span>
+                        &middot; <span style="color:#ef4444;font-weight:700;">{{ $stats['capacity_summary']['nsrdi_overdue_open'] }} open</span>
                     @endif
                 </div>
             </div>
@@ -2249,7 +2249,7 @@
                         :style="{ background: activeFindingTab === 'qaa' ? '#0f172a' : 'transparent', color: activeFindingTab === 'qaa' ? '#fff' : 'var(--cbm-text-muted)' }"
                         style="display:inline-flex;align-items:center;gap:.35rem;border:0;border-radius:0.4rem;padding:0.28rem 0.65rem;font-size:0.75rem;font-weight:700;cursor:pointer;">
                         <span>QAA</span>
-                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(245,158,11,.16);color:#33A4FA;">{{ number_format((int) ($openFindingsCounts['qaa'] ?? 0)) }}</span>
+                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(245,158,11,.16);color:#f59e0b;">{{ number_format((int) ($openFindingsCounts['qaa'] ?? 0)) }}</span>
                     </button>
                 @endif
                 @if($canViewRoomFindings)
@@ -2257,7 +2257,7 @@
                         :style="{ background: activeFindingTab === 'room' ? '#0f172a' : 'transparent', color: activeFindingTab === 'room' ? '#fff' : 'var(--cbm-text-muted)' }"
                         style="display:inline-flex;align-items:center;gap:.35rem;border:0;border-radius:0.4rem;padding:0.28rem 0.65rem;font-size:0.75rem;font-weight:700;cursor:pointer;">
                         <span>Room</span>
-                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(16,185,129,.16);color:#3A4EFB;">{{ number_format((int) ($openFindingsCounts['room'] ?? 0)) }}</span>
+                        <span style="padding:.05rem .4rem;border-radius:9999px;font-size:.68rem;font-weight:800;background:rgba(16,185,129,.16);color:#10b981;">{{ number_format((int) ($openFindingsCounts['room'] ?? 0)) }}</span>
                     </button>
                 @endif
             </div>
@@ -2377,8 +2377,8 @@
                         default => 'rgba(59,130,246,.12)',
                     };
                     $sevColor = match ($sev) {
-                        'Critical' => '#252943',
-                        'Major' => '#252943',
+                        'Critical' => '#ef4444',
+                        'Major' => '#d97706',
                         default => '#2563eb',
                     };
                 @endphp
@@ -2434,10 +2434,10 @@
 var isLight = document.getElementById('cbm-html').classList.contains('cbm-light');
 var charts = {};
 
-function textColor()  { return isLight ? '#17161B' : '#F5F5F7'; }
-function mutedColor() { return isLight ? '#5E6484' : '#A09FAB'; }
-function gridColor()  { return isLight ? 'rgba(207,211,230,.5)' : 'rgba(52,51,60,.6)'; }
-function tooltipBg()  { return isLight ? '#FFFFFF' : '#2C2B33'; }
+function textColor()  { return isLight ? '#1E2238' : '#F1F3FA'; }
+function mutedColor() { return isLight ? '#4B5270' : '#B4BAD4'; }
+function gridColor()  { return isLight ? 'rgba(203,210,230,.55)' : 'rgba(48,54,86,.7)'; }
+function tooltipBg()  { return isLight ? '#FFFFFF' : '#252943'; }
 
 function intTicks() {
     return { stepSize:1, precision:0, callback: function(v) { return Number.isInteger(v) ? v : null; } };
@@ -2624,7 +2624,7 @@ function cbmInitCharts() {
     if (acTypeEl) {
         charts.acType = makeDonut('ac-type-donut',
             [parseInt(acTypeEl.dataset.gc||0), parseInt(acTypeEl.dataset.dci||0), parseInt(acTypeEl.dataset.dce||0), parseInt(acTypeEl.dataset.tc||0)],
-            ['#3A4EFB','#06b6d4','#6366f1','#fb923c'], '70%');
+            ['#22c55e','#06b6d4','#6366f1','#fb923c'], '70%');
     }
 
     /* ─── Line Chart: 7-Day Trend ─── */
@@ -2745,9 +2745,9 @@ function cbmInitCharts() {
                 labels: aLabels,
                 datasets: [
                     { label: 'DJA (Scheduled)', data: aDja, fill: 'origin', backgroundColor: 'rgba(59,130,246,0.28)', borderColor: '#3b82f6', tension: 0.35, pointRadius: 3, borderWidth: 2 },
-                    { label: 'Unplanned', data: aUnp, fill: '-1', backgroundColor: 'rgba(245,158,11,0.28)', borderColor: '#33A4FA', tension: 0.35, pointRadius: 3, borderWidth: 2 },
+                    { label: 'Unplanned', data: aUnp, fill: '-1', backgroundColor: 'rgba(245,158,11,0.28)', borderColor: '#f59e0b', tension: 0.35, pointRadius: 3, borderWidth: 2 },
                     { label: 'CML', data: aCml, fill: '-1', backgroundColor: 'rgba(99,102,241,0.28)', borderColor: '#6366f1', tension: 0.35, pointRadius: 3, borderWidth: 2 },
-                    { label: 'A/C Cleaning', data: aAc, fill: '-1', backgroundColor: 'rgba(16,185,129,0.28)', borderColor: '#3A4EFB', tension: 0.35, pointRadius: 3, borderWidth: 2 }
+                    { label: 'A/C Cleaning', data: aAc, fill: '-1', backgroundColor: 'rgba(16,185,129,0.28)', borderColor: '#10b981', tension: 0.35, pointRadius: 3, borderWidth: 2 }
                 ]
             },
             options: {
@@ -2817,7 +2817,7 @@ function cbmInitCharts() {
                 labels: stepLabels,
                 datasets: [
                     { label: 'Kumulatif Masuk (Inbound)', data: stepInbound, stepped: 'before', fill: true, backgroundColor: 'rgba(59,130,246,0.18)', borderColor: '#3b82f6', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#3b82f6' },
-                    { label: 'Kumulatif Selesai (Closed)', data: stepClosed, stepped: 'before', fill: true, backgroundColor: 'rgba(16,185,129,0.18)', borderColor: '#3A4EFB', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#3A4EFB' }
+                    { label: 'Kumulatif Selesai (Closed)', data: stepClosed, stepped: 'before', fill: true, backgroundColor: 'rgba(16,185,129,0.18)', borderColor: '#10b981', borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: '#10b981' }
                 ]
             },
             options: {
@@ -2901,10 +2901,10 @@ function cbmInitCharts() {
                         label: 'Target Baseline SLA',
                         data: rTarget,
                         backgroundColor: 'rgba(245,158,11,0.08)',
-                        borderColor: '#33A4FA',
+                        borderColor: '#f59e0b',
                         borderDash: [4, 4],
                         borderWidth: 1.5,
-                        pointBackgroundColor: '#33A4FA',
+                        pointBackgroundColor: '#f59e0b',
                         pointRadius: 3
                     }
                 ]

@@ -8,7 +8,7 @@
         </div>
         <div class="mod-actions" style="display:flex;gap:.5rem;flex-wrap:wrap;">
             <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.4rem;" title="Download Excel">
-                <svg xmlns="http://www.w3.org/2000/svg" style="width:1.1rem;height:1.1rem;color:var(--cbm-green,#3A4EFB);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" style="width:1.1rem;height:1.1rem;color:var(--cbm-green,#10b981);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
@@ -53,7 +53,7 @@
         </div>
         <div class="mod-stat">
             <div class="mod-stat-label">Available</div>
-            <div class="mod-stat-value" style="color:var(--cbm-green,#3A4EFB);">{{ $stats['available'] }}</div>
+            <div class="mod-stat-value" style="color:var(--cbm-green,#10b981);">{{ $stats['available'] }}</div>
             <div class="mod-stat-sub">Siap pakai</div>
         </div>
         <div class="mod-stat">
@@ -255,7 +255,7 @@
                                     <div style="display:inline-flex;align-items:center;gap:.35rem;font-weight:800;">
                                         <span style="background:rgba(59,130,246,0.12);color:var(--cbm-blue);padding:.15rem .45rem;border-radius:.3rem;">{{ $t->origin_station }}</span>
                                         <span style="color:var(--cbm-text-muted);">&rarr;</span>
-                                        <span style="background:rgba(16,185,129,0.15);color:var(--cbm-green,#3A4EFB);padding:.15rem .45rem;border-radius:.3rem;" title="Destination">{{ $t->destination_station }}</span>
+                                        <span style="background:rgba(16,185,129,0.15);color:var(--cbm-green,#10b981);padding:.15rem .45rem;border-radius:.3rem;" title="Destination">{{ $t->destination_station }}</span>
                                     </div>
                                 </td>
                                 <td style="white-space:nowrap;">
@@ -275,8 +275,8 @@
                                 </td>
                                 <td>
                                     @if($t->status === 'REQUESTED')
-                                        <span class="mod-badge-progress" style="background:rgba(139,92,246,0.15);color:#3A4EFB;border-color:rgba(139,92,246,0.3);">
-                                            <span class="mod-badge-dot" style="background:#3A4EFB;"></span> Requested
+                                        <span class="mod-badge-progress" style="background:rgba(139,92,246,0.15);color:#8b5cf6;border-color:rgba(139,92,246,0.3);">
+                                            <span class="mod-badge-dot" style="background:#8b5cf6;"></span> Requested
                                         </span>
                                     @elseif($t->status === 'COMPLETED')
                                         <span class="mod-badge-closed">Completed</span>
@@ -291,7 +291,7 @@
                                         <button type="button" wire:click="openEditTransaction({{ $t->id }})" class="mod-action-btn" title="Edit Transaksi">
                                             Edit
                                         </button>
-                                        <button type="button" wire:click="deleteTransaction({{ $t->id }})" wire:confirm="Hapus transaksi ini? Posisi stretcher akan diselaraskan ulang." class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);" title="Hapus">
+                                        <button type="button" wire:click="deleteTransaction({{ $t->id }})" wire:confirm="Hapus transaksi ini? Posisi stretcher akan diselaraskan ulang." class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);" title="Hapus">
                                             Hapus
                                         </button>
                                     </div>
@@ -395,7 +395,7 @@
                                         <button type="button" wire:click="openEditUnit({{ $st->id }})" class="mod-action-btn">
                                             Edit
                                         </button>
-                                        <button type="button" wire:click="deleteUnit({{ $st->id }})" wire:confirm="Hapus unit stretcher ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">
+                                        <button type="button" wire:click="deleteUnit({{ $st->id }})" wire:confirm="Hapus unit stretcher ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">
                                             Hapus
                                         </button>
                                     </div>
@@ -465,13 +465,13 @@
                     <div style="background:rgba(59,130,246,0.06);border:1px solid rgba(59,130,246,0.2);border-radius:.65rem;padding:.85rem;display:grid;grid-template-columns:1fr auto 1fr;gap:.65rem;align-items:center;">
                         <div>
                             <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Origin Station: *</label>
-                            <input type="text" wire:model.live="origin_station" placeholder="CGK" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;margin-top:.25rem;text-transform:uppercase;">
+                            <input type="text" wire:model.live.debounce.300ms="origin_station" placeholder="CGK" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;margin-top:.25rem;text-transform:uppercase;">
                             @error('origin_station') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                         <div style="font-size:1.2rem;color:var(--cbm-blue);font-weight:900;padding-top:.85rem;">&rarr;</div>
                         <div>
                             <label style="font-size:.75rem;font-weight:700;color:var(--cbm-text);">Destination Station: *</label>
-                            <input type="text" wire:model.live="destination_station" placeholder="KNO" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;color:var(--cbm-green,#3A4EFB);margin-top:.25rem;text-transform:uppercase;">
+                            <input type="text" wire:model.live.debounce.300ms="destination_station" placeholder="KNO" class="mod-search-input mod-input-plain" style="width:100%;text-align:center;font-weight:800;color:var(--cbm-green,#10b981);margin-top:.25rem;text-transform:uppercase;">
                             @error('destination_station') <span class="mod-field-error">{{ $message }}</span> @enderror
                         </div>
                     </div>

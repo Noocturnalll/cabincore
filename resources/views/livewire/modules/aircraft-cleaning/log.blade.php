@@ -8,7 +8,7 @@
         </div>
         <div class="mod-actions">
             <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="display:inline-flex;align-items:center;gap:.35rem;" title="Download Excel dengan Pivot & Rekapitulasi">
-                <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#3A4EFB);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#10b981);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                 </svg>
                 <span wire:loading.remove wire:target="exportExcel">Export (Pivot)</span>
@@ -86,7 +86,7 @@
                             </td>
                             <td style="text-align:right;white-space:nowrap;">
                                 <button wire:click="edit({{ $cln->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;">Edit</button>
-                                <button wire:click="deleteConfirm({{ $cln->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;color:#252943;border-color:rgba(239,68,68,.35);" aria-label="Hapus {{ $cln->aircraft_registration }}">Hapus</button>
+                                <button wire:click="deleteConfirm({{ $cln->id }})" class="mod-btn-outline" style="padding:.25rem .625rem;font-size:.75rem;color:#ef4444;border-color:rgba(239,68,68,.35);" aria-label="Hapus {{ $cln->aircraft_registration }}">Hapus</button>
                             </td>
                         </tr>
                     @empty
@@ -219,7 +219,7 @@
             </div>
             <div class="cbm-modal-footer">
                 <button type="button" wire:click="cancelDelete" class="mod-btn-outline">Batal</button>
-                <button type="button" wire:click="delete" class="mod-btn-primary" style="background:linear-gradient(135deg,#252943,#252943);box-shadow:0 4px .875rem rgba(239,68,68,.4);" wire:loading.attr="disabled" wire:target="delete">
+                <button type="button" wire:click="delete" class="mod-btn-primary" style="background:linear-gradient(135deg,#ef4444,#dc2626);box-shadow:0 4px .875rem rgba(239,68,68,.4);" wire:loading.attr="disabled" wire:target="delete">
                     <span wire:loading.remove wire:target="delete">Ya, hapus</span>
                     <span wire:loading wire:target="delete"><span class="cbm-spinner"></span> Menghapus...</span>
                 </button>

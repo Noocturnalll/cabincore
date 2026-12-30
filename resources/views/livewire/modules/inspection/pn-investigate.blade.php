@@ -35,7 +35,7 @@
             <button type="button"
                     wire:click="openRequestModal"
                     class="mod-btn-primary"
-                    style="background: #252943; border-color: #252943; display: inline-flex; align-items: center; gap: 0.4rem; font-weight:700;">
+                    style="background: #dc2626; border-color: #b91c1c; display: inline-flex; align-items: center; gap: 0.4rem; font-weight:700;">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" style="width: 1.1rem; height: 1.1rem;">
                     <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
                 </svg>
@@ -45,7 +45,7 @@
     </div>
 
     @if(session()->has('message'))
-    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#3A4EFB; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
+    <div style="margin-bottom:1.25rem; padding:0.85rem 1.25rem; border-radius:0.75rem; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); color:#10b981; font-weight:700; font-size:0.85rem; display:flex; align-items:center; justify-content:space-between;">
         <span>{{ session('message') }}</span>
         <button type="button" onclick="this.parentElement.remove()" style="background:transparent; border:none; color:inherit; cursor:pointer; font-size:1.1rem;">&times;</button>
     </div>
@@ -135,7 +135,7 @@
                                 </div>
                             </td>
                             <td>
-                                <span style="font-size:0.72rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:4px; background:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)' }}; color:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? '#252943' : '#33A4FA' }};">
+                                <span style="font-size:0.72rem; font-weight:800; padding:0.15rem 0.5rem; border-radius:4px; background:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? 'rgba(239,68,68,0.15)' : 'rgba(245,158,11,0.15)' }}; color:{{ $i->issue_type === \App\Models\PnInvestigation::ISSUE_PN_MISMATCH ? '#ef4444' : '#f59e0b' }};">
                                     {{ $i->issue_type }}
                                 </span>
                                 @if($i->reported_pn)
@@ -159,7 +159,7 @@
                             </td>
                             <td style="text-align: left; white-space: normal; max-width: 200px;">
                                 @if($i->valid_pn)
-                                    <div style="font-weight: 800; color: #3A4EFB; font-size: 0.85rem;">{{ $i->valid_pn }}</div>
+                                    <div style="font-weight: 800; color: #10b981; font-size: 0.85rem;">{{ $i->valid_pn }}</div>
                                     <div style="font-size: 0.76rem; font-weight: 600; color: var(--cbm-text);">{{ $i->part_name }}</div>
                                     @if($i->alternate_pn)
                                         <div style="font-size: 0.68rem; color: var(--cbm-text-muted);">Alt P/N: {{ $i->alternate_pn }}</div>
@@ -181,16 +181,16 @@
                                 @if($i->store_status === 'Ready at Store')
                                     <span class="mod-badge-closed" style="border-color:rgba(16,185,129,0.4);"><span class="mod-badge-dot" style="background:#34d399;"></span>Ready at Store</span>
                                 @else
-                                    <span class="mod-badge-open" style="border-color:rgba(245,158,11,0.4);"><span class="mod-badge-dot" style="background:#33A4FA;"></span>Waiting Store</span>
+                                    <span class="mod-badge-open" style="border-color:rgba(245,158,11,0.4);"><span class="mod-badge-dot" style="background:#f59e0b;"></span>Waiting Store</span>
                                 @endif
                             </td>
                             <td>
                                 @if(in_array($i->status, ['Solved', 'Closed', 'Answered'], true))
-                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,0.18); color:#3A4EFB; border-color:rgba(16,185,129,0.3);"><span class="mod-badge-dot" style="background:#3A4EFB;"></span>Solved</span>
+                                    <span class="mod-badge-closed" style="background:rgba(16,185,129,0.18); color:#10b981; border-color:rgba(16,185,129,0.3);"><span class="mod-badge-dot" style="background:#10b981;"></span>Solved</span>
                                 @elseif($i->status === 'In Progress')
                                     <span class="mod-badge-progress"><span class="mod-badge-dot"></span>In Progress</span>
                                 @else
-                                    <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#252943; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#252943;"></span>Open</span>
+                                    <span class="mod-badge-progress" style="background:rgba(239,68,68,0.15); color:#ef4444; border-color:rgba(239,68,68,0.3);"><span class="mod-badge-dot" style="background:#ef4444;"></span>Open</span>
                                 @endif
                             </td>
                             <td style="text-align:right; white-space:nowrap;">
@@ -205,7 +205,7 @@
                                             wire:click="deleteTicket({{ $i->id }})"
                                             wire:confirm="Are you sure you want to delete ticket {{ $i->ticket_no }}?"
                                             title="Delete Ticket"
-                                            style="padding:0.28rem 0.45rem; font-size:0.75rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#252943; cursor:pointer;">
+                                            style="padding:0.28rem 0.45rem; font-size:0.75rem; border-radius:6px; border:1px solid rgba(239,68,68,0.3); background:rgba(239,68,68,0.08); color:#ef4444; cursor:pointer;">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
                                     </button>
                                 </div>
@@ -334,7 +334,7 @@
                         <div style="font-weight:700; color:var(--cbm-text-muted); text-transform:uppercase; font-size:0.68rem; margin-bottom:0.2rem;">Defect Description:</div>
                         <div style="font-weight:600; color:var(--cbm-text);">{{ $selectedTicket->defect_description }}</div>
                         @if($selectedTicket->reported_pn)
-                            <div style="margin-top:0.3rem; color:#33A4FA;">Reported / Mismatched P/N: <strong>{{ $selectedTicket->reported_pn }}</strong></div>
+                            <div style="margin-top:0.3rem; color:#f59e0b;">Reported / Mismatched P/N: <strong>{{ $selectedTicket->reported_pn }}</strong></div>
                         @endif
                         @if($selectedTicket->photo_path)
                             <div style="margin-top:0.4rem;">

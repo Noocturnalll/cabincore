@@ -28,7 +28,7 @@
         .as-badge-done    { background: rgba(74,222,128,.15); color: #4ade80; border: 1px solid rgba(74,222,128,.3); }
         .cbm-light .as-badge-good    { background: rgba(22,163,74,.10); color: #15803d; border-color: rgba(22,163,74,.25); }
         .cbm-light .as-badge-repair  { background: rgba(217,119,6,.10); color: #b45309; border-color: rgba(217,119,6,.25); }
-        .cbm-light .as-badge-bad     { background: rgba(220,38,38,.10); color: #252943; border-color: rgba(220,38,38,.25); }
+        .cbm-light .as-badge-bad     { background: rgba(220,38,38,.10); color: #b91c1c; border-color: rgba(220,38,38,.25); }
         .cbm-light .as-badge-lost    { background: rgba(100,116,139,.12); color: #475569; border-color: rgba(100,116,139,.25); }
         .cbm-light .as-chip-new      { background: rgba(29,78,216,.10); color: #1d4ed8; border-color: rgba(29,78,216,.25); }
         .cbm-light .as-chip-second   { background: rgba(124,58,237,.10); color: #6d28d9; border-color: rgba(124,58,237,.25); }
@@ -139,7 +139,7 @@
                         <img src="{{ asset('images/lion-logo.png') }}" alt="Logo Batam Aero Technic" style="width:100%;height:100%;object-fit:contain;display:block;">
                     </div>
                     <div style="min-width:0;">
-                        <div style="display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .55rem;border-radius:.35rem;background:#252943;color:#fff;font-size:.7rem;font-weight:800;letter-spacing:.05em;margin-bottom:.4rem;">
+                        <div style="display:inline-flex;align-items:center;gap:.4rem;padding:.2rem .55rem;border-radius:.35rem;background:#ef4444;color:#fff;font-size:.7rem;font-weight:800;letter-spacing:.05em;margin-bottom:.4rem;">
                             BATAM AERO TECHNIC &middot; CABIN MAINTENANCE
                         </div>
                         <h1 class="tr-title">{{ $asset->name }}</h1>
@@ -280,7 +280,7 @@
                 <div style="margin-top:.75rem;">
                     @foreach($asset->maintenanceLogs as $m)
                         <div class="tr-timeline-item">
-                            <div class="tr-timeline-dot" style="background: {{ $m->isCompleted() ? '#3A4EFB' : '#33A4FA' }};"></div>
+                            <div class="tr-timeline-dot" style="background: {{ $m->isCompleted() ? '#10b981' : '#f59e0b' }};"></div>
                             <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:.5rem;">
                                 <div>
                                     <div style="display:flex;align-items:center;gap:.5rem;">
@@ -306,7 +306,7 @@
                                 <div style="text-align:right;font-size:.75rem;color:var(--cbm-text-muted);">
                                     <div>Mulai: {{ $m->started_at?->format('d M Y') ?? '-' }}</div>
                                     @if($m->completed_at)
-                                        <div style="color:#3A4EFB;font-weight:700;">Selesai: {{ $m->completed_at->format('d M Y') }}</div>
+                                        <div style="color:#10b981;font-weight:700;">Selesai: {{ $m->completed_at->format('d M Y') }}</div>
                                     @endif
                                 </div>
                             </div>

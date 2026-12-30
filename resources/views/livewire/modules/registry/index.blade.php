@@ -2,9 +2,9 @@
     @php
         $chip = [
             'ok' => ['#34d399', 'rgba(52,211,153,.12)'],
-            'yellow' => ['#33A4FA', 'rgba(245,158,11,.16)'],
-            'red' => ['#252943', 'rgba(239,68,68,.16)'],
-            'expired' => ['#252943', 'rgba(239,68,68,.16)'],
+            'yellow' => ['#f59e0b', 'rgba(245,158,11,.16)'],
+            'red' => ['#ef4444', 'rgba(239,68,68,.16)'],
+            'expired' => ['#ef4444', 'rgba(239,68,68,.16)'],
         ];
         $label = fn ($state) => match ($state) { 'yellow' => 'Expiring soon', 'red' => 'Critical', 'expired' => 'Expired', default => '' };
         $fields = $cfg['fields'];
@@ -32,15 +32,15 @@
             if ($key === 'attendance_status') {
                 $tone = match ($value) {
                     'Hadir' => ['#34d399', 'rgba(52,211,153,.15)'],
-                    'Tidak Hadir' => ['#252943', 'rgba(239,68,68,.16)'],
+                    'Tidak Hadir' => ['#ef4444', 'rgba(239,68,68,.16)'],
                     default => ['#60a5fa', 'rgba(96,165,250,.16)'],
                 };
                 return '<span style="display:inline-block;padding:.15rem .55rem;border-radius:999px;font-size:.75rem;font-weight:700;color:'.$tone[0].';background:'.$tone[1].';">'.e($value).'</span>';
             }
             if ($key === 'absence_reason') {
                 $tone = match ($value) {
-                    'Sakit' => ['#252943', 'rgba(239,68,68,.16)'],
-                    'Others' => ['#33A4FA', 'rgba(245,158,11,.17)'],
+                    'Sakit' => ['#ef4444', 'rgba(239,68,68,.16)'],
+                    'Others' => ['#f59e0b', 'rgba(245,158,11,.17)'],
                     default => ['#94a3b8', 'rgba(148,163,184,.13)'],
                 };
                 $notes = $record?->data['absence_notes'] ?? null;
@@ -59,23 +59,23 @@
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(11rem,1fr));gap:.75rem;margin-bottom:1rem;">
             <button type="button" wire:click="$toggle('onlyDue')" class="mod-card" style="padding:.9rem 1rem;text-align:left;cursor:pointer;">
                 <div class="mod-subtitle">Expiring soon (&le; {{ $cfg['yellow'] }} mo)</div>
-                <div style="font-size:1.4rem;font-weight:700;"><span style="color:#33A4FA;">{{ $summary['yellow'] }}</span> amber &middot; <span style="color:#252943;">{{ $summary['red'] }}</span> red</div>
+                <div style="font-size:1.4rem;font-weight:700;"><span style="color:#f59e0b;">{{ $summary['yellow'] }}</span> amber &middot; <span style="color:#ef4444;">{{ $summary['red'] }}</span> red</div>
                 <div class="mod-subtitle">{{ $onlyDue ? 'Click to show all' : 'Click to filter' }}</div>
             </button>
             @if($hrSummary)
                 <div class="mod-card" style="padding:.9rem 1rem;">
                     <div class="mod-subtitle">Contract &le; {{ config('hr.contract.yellow') }} mo</div>
-                    <div style="font-size:1.4rem;font-weight:700;"><span style="color:#33A4FA;">{{ $hrSummary['contract_yellow'] }}</span> amber &middot; <span style="color:#252943;">{{ $hrSummary['contract_red'] }}</span> red</div>
+                    <div style="font-size:1.4rem;font-weight:700;"><span style="color:#f59e0b;">{{ $hrSummary['contract_yellow'] }}</span> amber &middot; <span style="color:#ef4444;">{{ $hrSummary['contract_red'] }}</span> red</div>
                     <div class="mod-subtitle">Linked from Employee Database via ID</div>
                 </div>
                 <div class="mod-card" style="padding:.9rem 1rem;">
                     <div class="mod-subtitle">Passport &le; {{ config('hr.passport.yellow') }} mo</div>
-                    <div style="font-size:1.4rem;font-weight:700;"><span style="color:#33A4FA;">{{ $hrSummary['passport_yellow'] }}</span> amber &middot; <span style="color:#252943;">{{ $hrSummary['passport_red'] }}</span> red</div>
+                    <div style="font-size:1.4rem;font-weight:700;"><span style="color:#f59e0b;">{{ $hrSummary['passport_yellow'] }}</span> amber &middot; <span style="color:#ef4444;">{{ $hrSummary['passport_red'] }}</span> red</div>
                     <div class="mod-subtitle">Linked from Employee Database via ID</div>
                 </div>
                 <div class="mod-card" style="padding:.9rem 1rem;">
                     <div class="mod-subtitle">ID Card &le; {{ config('hr.id_card.yellow') }} mo</div>
-                    <div style="font-size:1.4rem;font-weight:700;"><span style="color:#33A4FA;">{{ $hrSummary['id_card_yellow'] }}</span> amber &middot; <span style="color:#252943;">{{ $hrSummary['id_card_red'] }}</span> red</div>
+                    <div style="font-size:1.4rem;font-weight:700;"><span style="color:#f59e0b;">{{ $hrSummary['id_card_yellow'] }}</span> amber &middot; <span style="color:#ef4444;">{{ $hrSummary['id_card_red'] }}</span> red</div>
                     <div class="mod-subtitle">{{ $hrSummary['id_card_missing'] }} holders missing</div>
                 </div>
             @endif
@@ -134,7 +134,7 @@
             </div>
             <div class="mod-meta mcard-meta-row" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
                 <button type="button" wire:click="exportExcel" wire:loading.attr="disabled" class="mod-btn-outline" style="padding:.4rem .75rem;font-size:.8rem;display:inline-flex;align-items:center;gap:.35rem;" title="Download Excel with Pivot Summary">
-                    <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#3A4EFB);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <svg xmlns="http://www.w3.org/2000/svg" style="width:1rem;height:1rem;color:var(--cbm-green,#10b981);" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                     </svg>
                     <span wire:loading.remove wire:target="exportExcel">Export (Pivot)</span>
@@ -242,7 +242,7 @@
                                 <td style="text-align:right;">
                                     <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                                         <button type="button" wire:click="edit({{ $r->id }})" class="mod-action-btn">Edit</button>
-                                        <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Delete this record?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Delete</button>
+                                        <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Delete this record?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Delete</button>
                                     </div>
                                 </td>
                             @endif
@@ -325,7 +325,7 @@
                             @endif
                             @if($canManage)
                                 <button type="button" wire:click="edit({{ $r->id }})" class="mod-action-btn">Edit</button>
-                                <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Delete this record?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                <button type="button" wire:click="delete({{ $r->id }})" wire:confirm="Delete this record?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                             @endif
                         </x-slot:actions>
                     @endif
@@ -387,7 +387,7 @@
                 @if($existingFilePath)
                     <div style="display:flex;align-items:center;gap:.6rem;margin-bottom:.4rem;font-size:.8rem;">
                         <span>Current file: <strong>{{ $existingFileName ?? basename($existingFilePath) }}</strong></span>
-                        <button type="button" wire:click="removeAttachment" class="mod-action-btn" style="color:#252943;padding:.15rem .45rem;">Remove</button>
+                        <button type="button" wire:click="removeAttachment" class="mod-action-btn" style="color:#ef4444;padding:.15rem .45rem;">Remove</button>
                     </div>
                 @endif
                 <input id="rg-attachment" type="file" wire:model="attachmentFile" class="cbm-form-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg">
@@ -419,7 +419,7 @@
                 <div class="cbm-form-group" style="margin-bottom:1.2rem;">
                     <label class="cbm-form-label">Select Spreadsheet File</label>
                     <input type="file" wire:model="importFile" class="cbm-form-input" accept=".xlsx,.xls,.csv" style="padding:.5rem;">
-                    @error('importFile') <span class="mod-field-error" style="color:#252943;font-size:.78rem;margin-top:.25rem;display:block;">{{ $message }}</span> @enderror
+                    @error('importFile') <span class="mod-field-error" style="color:#ef4444;font-size:.78rem;margin-top:.25rem;display:block;">{{ $message }}</span> @enderror
                 </div>
                 <div style="display:flex;justify-content:flex-end;gap:.5rem;">
                     <button type="button" wire:click="closeImportModal" class="mod-btn-outline">Cancel</button>

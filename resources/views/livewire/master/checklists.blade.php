@@ -104,7 +104,7 @@
                                     <div style="display:flex;justify-content:flex-end;gap:.45rem;flex-wrap:wrap;">
                                         <button type="button" wire:click="edit({{ $row->id }})" class="mod-action-btn">Edit</button>
                                         <button type="button" wire:click="toggle({{ $row->id }})" class="mod-action-btn">{{ $row->is_active ? 'Nonaktifkan' : 'Aktifkan' }}</button>
-                                        <button type="button" wire:click="delete({{ $row->id }})" wire:confirm="Hapus item checklist ini?" class="mod-action-btn" style="color:#252943;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                        <button type="button" wire:click="delete({{ $row->id }})" wire:confirm="Hapus item checklist ini?" class="mod-action-btn" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
                                     </div>
                                 </td>
                             @endif

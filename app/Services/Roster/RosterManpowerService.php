@@ -138,7 +138,7 @@ class RosterManpowerService
      * Resolves Division & Position in batch (zero N+1) for roster/alert NIK collections.
      *
      * @param  array<int, string|null>  $niks
-     * @return array<string, array{division: string, position: string, supervisor: string, station: string, aoc: ?string}>
+     * @return array<string, array{name: string, division: string, position: string, canonical_team: ?string, supervisor: string, station: string, aoc: ?string, separated: bool, resign_date: string}>
      */
     public function resolveEmployeeProfileMap(array $niks): array
     {
@@ -153,22 +153,29 @@ class RosterManpowerService
 
         $map = [];
         foreach (array_chunk($clean, 400) as $chunk) {
+            $placeholders = implode(', ', array_fill(0, count($chunk), '?'));
             Employee::with(['division:id,name', 'position:id,name'])
-                ->whereIn(DB::raw('UPPER(TRIM(nik))'), $chunk)
-                ->get(['id', 'nik', 'station', 'aoc', 'division_id', 'position_id', 'job_title', 'supervisor_name'])
+                ->whereRaw("UPPER(TRIM(nik)) IN ({$placeholders})", $chunk)
+                ->get(['id', 'nik', 'name', 'station', 'aoc', 'division_id', 'position_id', 'job_title', 'supervisor_name', 'status', 'resign_date'])
                 ->each(function (Employee $emp) use (&$map): void {
                     $key = strtoupper(trim((string) $emp->nik));
                     if ($key === '') {
                         return;
                     }
                     $divisionName = $emp->division?->name ?: '-';
+                    $positionName = $emp->position?->name ?: ($emp->job_title ?: '-');
                     $sta = strtoupper(trim((string) ($emp->station ?? '')));
+                    $statusLower = strtolower(trim((string) ($emp->status ?? '')));
                     $map[$key] = [
+                        'name' => trim((string) $emp->name),
                         'division' => $divisionName,
-                        'position' => $emp->position?->name ?: ($emp->job_title ?: '-'),
+                        'position' => $positionName,
+                        'canonical_team' => Employee::canonicalTeamFor($divisionName === '-' ? null : $divisionName, $positionName === '-' ? null : $positionName),
                         'supervisor' => strtoupper(trim((string) ($emp->supervisor_name ?: 'TANPA ATASAN'))),
                         'station' => $sta,
                         'aoc' => Employee::normalizeAiecCgkAoc($emp->aoc, $sta, $divisionName),
+                        'separated' => $emp->resign_date !== null || in_array($statusLower, ['resign', 'nonaktif'], true),
+                        'resign_date' => $emp->resign_date?->toDateString() ?? '',
                     ];
                 });
         }
@@ -578,7 +585,7 @@ class RosterManpowerService
         $entries = $query->orderBy('station')->orderBy('team')->orderBy('employee_name')->get();
 
         $activeEmployees = Employee::query()
-            ->where('status', '!=', 'Resign')
+            ->active()
             ->tap(fn ($q) => $this->applyStationFilter($q, $station))
             ->get(['id', 'nik', 'name', 'station', 'aoc', 'supervisor_name', 'directorate', 'job_title', 'position_id', 'division_id']);
 
@@ -602,6 +609,7 @@ class RosterManpowerService
             $activeEmployees->pluck('nik')->map(fn ($k) => strtoupper(trim((string) $k)))->all()
         ));
         $profileMap = $this->resolveEmployeeProfileMap($allEmpIds);
+        $separatedMap = $this->separatedDateMap($entries->pluck('employee_id')->all());
 
         $rows = [];
         $stationBuckets = [];
@@ -649,12 +657,18 @@ class RosterManpowerService
         foreach ($entries as $entry) {
             $cat = $entry->scheduleCategory($labels[strtoupper((string) $entry->shift_code)] ?? null);
             $empKey = strtoupper(trim((string) $entry->employee_id));
+            if ($this->isSeparatedOnDate($separatedMap, $empKey, $d)) {
+                continue;
+            }
             $processedEmps[$empKey] = true;
+            $profile = $profileMap[$empKey] ?? null;
             $sta = strtoupper(trim((string) $entry->station));
-            $tm = strtoupper(trim((string) ($entry->team ?: 'OTHER')));
-            $empDiv = ($profileMap[$empKey]['division'] ?? '-') !== '-' ? $profileMap[$empKey]['division'] : $tm;
-            $empAoc = Employee::normalizeAiecCgkAoc($entry->aoc ?: ($profileMap[$empKey]['aoc'] ?? null), $sta, $empDiv);
-            $spv = $profileMap[$empKey]['supervisor'] ?? 'TANPA ATASAN';
+            $tm = strtoupper(trim((string) ($profile['canonical_team'] ?? ($entry->team ?: 'OTHER'))));
+            $empDiv = ($profile['division'] ?? '-') !== '-' ? $profile['division'] : $tm;
+            $empAoc = Employee::normalizeAiecCgkAoc($profile !== null ? $profile['aoc'] : $entry->aoc, $sta, $empDiv);
+            $empName = ($profile['name'] ?? '') !== '' ? $profile['name'] : ($entry->employee_name ?: $empKey);
+            $empPos = ($profile['position'] ?? '-') !== '-' ? $profile['position'] : ($entry->position ?: '-');
+            $spv = $profile['supervisor'] ?? 'TANPA ATASAN';
 
             $empDr = $linkage['by_employee'][$empKey]['by_date'][$d] ?? [
                 'cbm' => 0,
@@ -811,12 +825,12 @@ class RosterManpowerService
                 'id' => $entry->id,
                 'work_date' => $d,
                 'employee_id' => $empKey,
-                'employee_name' => $entry->employee_name ?: $empKey,
-                'division' => $profileMap[$empKey]['division'] ?? '-',
-                'position' => $entry->position ?: ($profileMap[$empKey]['position'] ?? '-'),
+                'employee_name' => $empName,
+                'division' => $profile['division'] ?? '-',
+                'position' => $empPos,
                 'station' => $sta,
                 'aoc' => $empAoc,
-                'team' => $entry->team ?: '-',
+                'team' => $profile['canonical_team'] ?? ($entry->team ?: '-'),
                 'supervisor' => $spv,
                 'shift_code' => strtoupper((string) $entry->shift_code),
                 'shift' => $entry->shift,
@@ -1118,6 +1132,7 @@ class RosterManpowerService
 
         $linkage = $this->collectDailyReportLinkage($from, $to, $entries, $station);
         $profileMap = $this->resolveEmployeeProfileMap($entries->pluck('employee_id')->all());
+        $separatedMap = $this->separatedDateMap($entries->pluck('employee_id')->all());
 
         if ($supervisor !== null && $supervisor !== '') {
             $supFilter = strtoupper(trim($supervisor));
@@ -1149,9 +1164,13 @@ class RosterManpowerService
             $ds = $entry->work_date->toDateString();
             $cat = $entry->scheduleCategory($labels[strtoupper((string) $entry->shift_code)] ?? null);
             $empKey = strtoupper(trim((string) $entry->employee_id));
+            if ($this->isSeparatedOnDate($separatedMap, $empKey, $ds)) {
+                continue;
+            }
+            $profile = $profileMap[$empKey] ?? null;
             $sta = strtoupper(trim((string) $entry->station));
-            $empDiv = ($profileMap[$empKey]['division'] ?? '-') !== '-' ? $profileMap[$empKey]['division'] : (string) ($entry->team ?? '');
-            $empAoc = Employee::normalizeAiecCgkAoc($entry->aoc ?: ($profileMap[$empKey]['aoc'] ?? null), $sta, $empDiv);
+            $empDiv = ($profile['division'] ?? '-') !== '-' ? $profile['division'] : (string) ($entry->team ?? '');
+            $empAoc = Employee::normalizeAiecCgkAoc($profile !== null ? $profile['aoc'] : $entry->aoc, $sta, $empDiv);
 
             $empDrDay = $linkage['by_employee'][$empKey]['by_date'][$ds] ?? ['cbm' => 0, 'painting' => 0, 'aiec' => 0, 'man_hour' => 0.0];
             $hasDr = ($empDrDay['cbm'] + $empDrDay['painting'] + $empDrDay['aiec']) > 0;
@@ -1272,6 +1291,7 @@ class RosterManpowerService
 
         $linkage = $this->collectDailyReportLinkage($from, $to, $entries, $station);
         $profileMap = $this->resolveEmployeeProfileMap($entries->pluck('employee_id')->all());
+        $separatedMap = $this->separatedDateMap($entries->pluck('employee_id')->all());
 
         $attRecords = DB::table('attendance_records')
             ->where(fn ($q) => $this->applyDateRange($q, 'work_date', $from, $to))
@@ -1342,8 +1362,12 @@ class RosterManpowerService
             $ds = substr((string) $entry->work_date, 0, 10);
             $sta = strtoupper(trim((string) $entry->station));
             $empId = strtoupper(trim((string) $entry->employee_id));
-            $empDiv = ($profileMap[$empId]['division'] ?? '-') !== '-' ? $profileMap[$empId]['division'] : (string) ($entry->team ?? '');
-            $empAoc = Employee::normalizeAiecCgkAoc($entry->aoc ?: ($profileMap[$empId]['aoc'] ?? null), $sta, $empDiv);
+            if ($this->isSeparatedOnDate($separatedMap, $empId, $ds)) {
+                continue;
+            }
+            $profile = $profileMap[$empId] ?? null;
+            $empDiv = ($profile['division'] ?? '-') !== '-' ? $profile['division'] : (string) ($entry->team ?? '');
+            $empAoc = Employee::normalizeAiecCgkAoc($profile !== null ? $profile['aoc'] : $entry->aoc, $sta, $empDiv);
             $rowKey = $sta.'|'.$empId;
             $cat = RosterEntry::categoryFor($entry->shift, $entry->shift_code, $labels[strtoupper((string) $entry->shift_code)] ?? null);
 
@@ -1370,11 +1394,11 @@ class RosterManpowerService
                     'station' => $sta,
                     'aoc' => $empAoc,
                     'employee_id' => $empId,
-                    'employee_name' => $entry->employee_name ?: $empId,
-                    'division' => $profileMap[$empId]['division'] ?? '-',
-                    'position' => $entry->position ?: ($profileMap[$empId]['position'] ?? '-'),
-                    'team' => $entry->team ?: '-',
-                    'supervisor' => $profileMap[$empId]['supervisor'] ?? 'TANPA ATASAN',
+                    'employee_name' => ($profile['name'] ?? '') !== '' ? $profile['name'] : ($entry->employee_name ?: $empId),
+                    'division' => $profile['division'] ?? '-',
+                    'position' => ($profile['position'] ?? '-') !== '-' ? $profile['position'] : ($entry->position ?: '-'),
+                    'team' => $profile['canonical_team'] ?? ($entry->team ?: '-'),
+                    'supervisor' => $profile['supervisor'] ?? 'TANPA ATASAN',
                     'cells' => [],
                     'counts' => [
                         'WORKING' => 0,

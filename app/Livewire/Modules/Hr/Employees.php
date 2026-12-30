@@ -753,14 +753,83 @@ class Employees extends Component
                     'company' => $employee->resolvedCompany(),
                 ], static fn ($v): bool => $v !== null && $v !== ''));
 
+            $employee->load(['division:id,name', 'position:id,name']);
             $newUpperNik = strtoupper(trim((string) $employee->nik));
             $syncNiks = array_values(array_unique(array_filter([$oldUpperNik, $newUpperNik])));
             if ($syncNiks !== []) {
                 $placeholders = implode(', ', array_fill(0, count($syncNiks), '?'));
+                $todayStr = now()->toDateString();
+                $monthStartStr = now()->startOfMonth()->toDateString();
+
                 DB::table('roster_entries')
                     ->whereRaw("UPPER(TRIM(employee_id)) IN ({$placeholders})", $syncNiks)
-                    ->whereDate('work_date', '>=', now()->startOfMonth()->toDateString())
-                    ->update(['aoc' => $resolvedAoc]);
+                    ->whereDate('work_date', '>=', $monthStartStr)
+                    ->update([
+                        'employee_name' => $employee->name,
+                        'aoc' => $resolvedAoc,
+                    ]);
+
+                $upcomingRosterUpdates = [
+                    'employee_name' => $employee->name,
+                    'aoc' => $resolvedAoc,
+                    'updated_at' => now(),
+                ];
+                $canonicalTeam = $employee->canonicalTeam();
+                if ($canonicalTeam !== null) {
+                    $upcomingRosterUpdates['team'] = $canonicalTeam;
+                }
+                $canonicalPos = trim((string) ($employee->position?->name ?: ($employee->job_title ?: '')));
+                if ($canonicalPos !== '') {
+                    $upcomingRosterUpdates['position'] = $canonicalPos;
+                }
+
+                $targetSta = ($employee->station !== null && trim((string) $employee->station) !== '')
+                    ? strtoupper(trim((string) $employee->station))
+                    : null;
+
+                $upcomingRows = DB::table('roster_entries')
+                    ->whereRaw("UPPER(TRIM(employee_id)) IN ({$placeholders})", $syncNiks)
+                    ->whereDate('work_date', '>=', $todayStr)
+                    ->get(['id', 'work_date', 'station', 'employee_id']);
+
+                foreach ($upcomingRows as $row) {
+                    $rowUpdates = $upcomingRosterUpdates;
+                    if ($targetSta !== null && strtoupper(trim((string) $row->station)) !== $targetSta) {
+                        $conflict = DB::table('roster_entries')
+                            ->where('id', '!=', $row->id)
+                            ->whereDate('work_date', substr((string) $row->work_date, 0, 10))
+                            ->whereRaw('UPPER(TRIM(station)) = ?', [$targetSta])
+                            ->whereRaw('UPPER(TRIM(employee_id)) = ?', [strtoupper(trim((string) $row->employee_id))])
+                            ->exists();
+                        if (! $conflict) {
+                            $rowUpdates['station'] = $targetSta;
+                        }
+                    }
+
+                    DB::table('roster_entries')
+                        ->where('id', $row->id)
+                        ->update($rowUpdates);
+                }
+
+                $upcomingAttUpdates = [
+                    'employee_name' => $employee->name,
+                    'updated_at' => now(),
+                ];
+                if ($employee->station !== null && trim((string) $employee->station) !== '') {
+                    $upcomingAttUpdates['station'] = strtoupper(trim((string) $employee->station));
+                }
+                DB::table('attendance_records')
+                    ->whereRaw("UPPER(TRIM(employee_nik)) IN ({$placeholders})", $syncNiks)
+                    ->whereDate('work_date', '>=', $todayStr)
+                    ->update($upcomingAttUpdates);
+
+                if ($employee->isSeparatedOn($todayStr)) {
+                    $cutoff = $employee->resign_date?->toDateString() ?? $todayStr;
+                    DB::table('roster_entries')
+                        ->whereRaw("UPPER(TRIM(employee_id)) IN ({$placeholders})", $syncNiks)
+                        ->whereDate('work_date', '>=', $cutoff)
+                        ->delete();
+                }
             }
 
             $msg = 'Employee record updated.';

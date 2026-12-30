@@ -243,6 +243,110 @@ class Employee extends Model
         return in_array($st, ['resign', 'nonaktif'], true) || $this->resign_date !== null;
     }
 
+    public function isSeparatedOn(string $dateStr): bool
+    {
+        $statusLower = strtolower(trim((string) ($this->status ?? '')));
+        $isSepStatus = in_array($statusLower, ['resign', 'nonaktif'], true);
+        if (! $isSepStatus && $this->resign_date === null) {
+            return false;
+        }
+        if ($this->resign_date === null) {
+            return true;
+        }
+
+        return substr($dateStr, 0, 10) >= $this->resign_date->toDateString();
+    }
+
+    public static function canonicalTeamFor(?string $divisionName, ?string $jobTitle = null): ?string
+    {
+        $div = strtoupper(trim((string) $divisionName));
+        $pos = strtoupper(trim((string) $jobTitle));
+
+        if ($div !== '') {
+            if (in_array($div, ['AIEC', 'AIC'], true)) {
+                return 'AIEC';
+            }
+            if (str_contains($div, 'PAINT')) {
+                return 'PAINTING';
+            }
+            if ($div === 'SUPPORTING') {
+                return 'SUPPORTING';
+            }
+            if ($div === 'FINISHING') {
+                return 'FINISHING';
+            }
+            if (str_contains($div, 'IRREG')) {
+                return 'IRREG';
+            }
+            if (in_array($div, ['CABIN', 'CBM'], true)) {
+                if ($pos !== '' && (str_contains($pos, 'SURVEYOR') || str_contains($pos, '( PI )') || preg_match('/\bPI\b/', $pos) === 1)) {
+                    return 'PI';
+                }
+                if ($pos !== '' && str_contains($pos, 'IRREG')) {
+                    return 'IRREG';
+                }
+                if ($pos !== '' && (str_contains($pos, 'ON-DUTY') || preg_match('/\bCOD\b/', $pos) === 1)) {
+                    return 'COD';
+                }
+
+                return 'CBM';
+            }
+        }
+
+        if ($pos !== '') {
+            return match (true) {
+                str_contains($pos, 'AIRCRAFT CLEANING'), str_contains($pos, 'AIEC') => 'AIEC',
+                str_contains($pos, 'PAINTING') => 'PAINTING',
+                str_contains($pos, 'SURVEYOR'), str_contains($pos, '( PI )'), preg_match('/\bPI\b/', $pos) === 1 => 'PI',
+                str_contains($pos, 'IRREG') => 'IRREG',
+                str_contains($pos, 'ON-DUTY'), preg_match('/\bCOD\b/', $pos) === 1 => 'COD',
+                str_contains($pos, 'SUPPORTING') => 'SUPPORTING',
+                str_contains($pos, 'CBM'), str_contains($pos, 'CABIN') => 'CBM',
+                default => null,
+            };
+        }
+
+        return null;
+    }
+
+    public function canonicalTeam(): ?string
+    {
+        $divisionName = $this->relationLoaded('division')
+            ? $this->division?->name
+            : $this->division()->value('name');
+        $positionName = $this->relationLoaded('position')
+            ? $this->position?->name
+            : null;
+
+        return self::canonicalTeamFor($divisionName, $positionName ?: $this->job_title);
+    }
+
+    public static function canonicalUnitFor(?string $divisionName, ?string $fallbackTeam = null): string
+    {
+        $div = strtoupper(trim((string) $divisionName));
+        if ($div !== '') {
+            if (in_array($div, ['AIEC', 'AIC'], true)) {
+                return 'aiec';
+            }
+            if (str_contains($div, 'PAINT')) {
+                return 'painting';
+            }
+            if (in_array($div, ['CABIN', 'CBM', 'SUPPORTING', 'FINISHING', 'TEAM IRREG', 'IRREG', 'PI', 'COD'], true)) {
+                return 'cbm';
+            }
+        }
+
+        $team = strtoupper(trim((string) $fallbackTeam));
+        if (in_array($team, ['AIEC', 'AIC'], true)) {
+            return 'aiec';
+        }
+        if (str_contains($team, 'PAINT')) {
+            return 'painting';
+        }
+
+        return 'cbm';
+    }
+
     public static function isAiecCgk(?string $station, ?string $divisionName): bool
     {
         $sta = strtoupper(trim((string) $station));

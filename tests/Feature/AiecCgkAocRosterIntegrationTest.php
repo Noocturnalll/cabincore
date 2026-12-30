@@ -489,4 +489,137 @@ class AiecCgkAocRosterIntegrationTest extends TestCase
         $this->seed(AiecCgkStatusUpdatesSeeder::class);
         $assertState();
     }
+
+    public function test_employee_profile_edits_and_roster_importer_sync_canonical_fields_and_skip_resigned_dates(): void
+    {
+        $admin = $this->adminUser();
+        $aiec = Division::create(['name' => 'AIEC', 'status' => 'Aktif']);
+        $painting = Division::create(['name' => 'Painting', 'status' => 'Aktif']);
+
+        $emp = Employee::create([
+            'nik' => '910101',
+            'name' => 'RAMA AWAL',
+            'division_id' => $aiec->id,
+            'station' => 'CGK',
+            'job_title' => 'STAFF AC',
+            'aoc' => 'JT',
+            'status' => 'Aktif',
+            'contract_type' => 'PKWTT',
+        ]);
+
+        $today = now()->toDateString();
+        $pastDate = now()->subDays(5)->toDateString();
+        $futureDate = now()->addDays(2)->toDateString();
+
+        RosterEntry::create([
+            'work_date' => $pastDate,
+            'station' => 'CGK',
+            'employee_id' => '910101',
+            'employee_name' => 'RAMA AWAL',
+            'team' => 'AIEC',
+            'position' => 'STAFF AC',
+            'aoc' => 'JT',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+        RosterEntry::create([
+            'work_date' => $futureDate,
+            'station' => 'CGK',
+            'employee_id' => '910101',
+            'employee_name' => 'RAMA AWAL',
+            'team' => 'AIEC',
+            'position' => 'STAFF AC',
+            'aoc' => 'JT',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+
+        // Editing division/station/job_title/name syncs upcoming roster entries while preserving past station/team
+        Livewire::actingAs($admin)
+            ->test(Employees::class)
+            ->call('edit', $emp->id)
+            ->set('name', 'RAMA BARU')
+            ->set('division_id', $painting->id)
+            ->set('station', 'HLP')
+            ->set('job_title', 'AIRCRAFT PAINTING')
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $futureRow = RosterEntry::where('employee_id', '910101')->whereDate('work_date', $futureDate)->firstOrFail();
+        $this->assertSame('RAMA BARU', $futureRow->employee_name);
+        $this->assertSame('HLP', $futureRow->station);
+        $this->assertSame('PAINTING', $futureRow->team);
+        $this->assertSame('AIRCRAFT PAINTING', $futureRow->position);
+        $this->assertNull($futureRow->aoc);
+
+        $pastRow = RosterEntry::where('employee_id', '910101')->whereDate('work_date', $pastDate)->firstOrFail();
+        $this->assertSame('CGK', $pastRow->station);
+        $this->assertSame('AIEC', $pastRow->team);
+
+        // Marking employee as Resign deletes upcoming roster entries (>= resign_date) while keeping historical rows
+        Livewire::actingAs($admin)
+            ->test(Employees::class)
+            ->call('edit', $emp->id)
+            ->set('status', 'Resign')
+            ->set('resign_date', $today)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(0, RosterEntry::where('employee_id', '910101')->whereDate('work_date', '>=', $today)->count());
+        $this->assertSame(1, RosterEntry::where('employee_id', '910101')->whereDate('work_date', $pastDate)->count());
+
+        // RosterImporter pulls canonical station/team/position/name from Employee DB and skips dates >= resign_date
+        Employee::create([
+            'nik' => '910202',
+            'name' => 'DINA RESMI PAINTING',
+            'division_id' => $painting->id,
+            'station' => 'HLP',
+            'job_title' => 'AIRCRAFT PAINTING',
+            'status' => 'Aktif',
+        ]);
+        Employee::create([
+            'nik' => '910203',
+            'name' => 'EKO RESIGNED',
+            'division_id' => $aiec->id,
+            'station' => 'CGK',
+            'job_title' => 'STAFF AC',
+            'status' => 'Resign',
+            'resign_date' => '2026-12-03',
+        ]);
+
+        $book = new Spreadsheet;
+        $ws = $book->getActiveSheet();
+        $ws->setTitle('DESEMBER 2026');
+        $ws->setCellValue('A1', 'ROSTER KERJA DESEMBER 2026');
+
+        $headers = ['No', 'Nama', 'No. Id', 'Sta', 'Jabatan', 'Div'];
+        for ($d = 1; $d <= 7; $d++) {
+            $headers[] = "R.{$d}";
+            $headers[] = $d;
+        }
+        $ws->fromArray($headers, null, 'A4');
+        // Excel has stale CGK / AIEC / old name, Employee DB has HLP / Painting / AIRCRAFT PAINTING
+        $ws->fromArray([1, 'DINA LAMA', '910202', 'CGK', 'STAFF LAMA', 'AIEC', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H'], null, 'A5');
+        // EKO resigned on 2026-12-03 -> Dec 1..2 imported, Dec 3..7 skipped
+        $ws->fromArray([2, 'EKO RESIGNED', '910203', 'CGK', 'STAFF AC', 'AIEC', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H', 'P40', 'H'], null, 'A6');
+
+        $path = tempnam(sys_get_temp_dir(), 'emp_sync').'.xlsx';
+        (new Xlsx($book))->save($path);
+
+        try {
+            (new RosterImporter)->import($path);
+
+            $dina = RosterEntry::where('employee_id', '910202')->whereDate('work_date', '2026-12-01')->firstOrFail();
+            $this->assertSame('DINA RESMI PAINTING', $dina->employee_name);
+            $this->assertSame('HLP', $dina->station);
+            $this->assertSame('PAINTING', $dina->team);
+            $this->assertSame('AIRCRAFT PAINTING', $dina->position);
+
+            $this->assertSame(2, RosterEntry::where('employee_id', '910203')->count());
+            $this->assertSame(1, RosterEntry::where('employee_id', '910203')->whereDate('work_date', '2026-12-02')->count());
+            $this->assertSame(0, RosterEntry::where('employee_id', '910203')->whereDate('work_date', '2026-12-03')->count());
+        } finally {
+            @unlink($path);
+        }
+    }
 }

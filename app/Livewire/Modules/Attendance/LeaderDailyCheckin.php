@@ -17,6 +17,7 @@ use App\Support\DashboardScope;
 use App\Support\ScrollPaginator;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -202,26 +203,41 @@ class LeaderDailyCheckin extends Component
 
     public static function resolveUnitForEntry(RosterEntry $entry, ?Employee $employee = null): string
     {
-        $team = strtoupper(trim((string) ($entry->team ?? '')));
-        if (in_array($team, ['AIEC', 'AIC'], true)) {
-            return 'aiec';
-        }
-        if (str_contains($team, 'PAINT')) {
-            return 'painting';
-        }
-        if (in_array($team, ['CBM', 'CABIN', 'IRREG', 'PI', 'COD', 'SUPPORTING', 'FINISHING'], true)) {
-            return 'cbm';
+        return Employee::canonicalUnitFor($employee?->division?->name, $entry->team);
+    }
+
+    /**
+     * Resolve the effective working shift for a roster entry, falling back to its backed-up
+     * original shift when Daily Attendance temporarily overrode the roster row to S/C/SPD/ASM.
+     *
+     * @return array{shift: string, shift_code: string, is_overridden: bool}|null
+     */
+    public static function resolveEffectiveWorkingShift(RosterEntry $entry, ?Collection $shiftCodeMap = null): ?array
+    {
+        $resolved = self::resolveWorkingShift($entry->shift_code, $entry->shift, $shiftCodeMap);
+        if ($resolved !== null) {
+            $code = strtoupper(trim((string) ($entry->shift_code ?? '')));
+
+            return [
+                'shift' => $resolved,
+                'shift_code' => $code !== '' ? $code : $resolved,
+                'is_overridden' => false,
+            ];
         }
 
-        $divName = strtoupper(trim((string) ($employee?->division?->name ?? '')));
-        if (in_array($divName, ['AIEC', 'AIC'], true)) {
-            return 'aiec';
-        }
-        if (str_contains($divName, 'PAINT')) {
-            return 'painting';
+        $origCode = strtoupper(trim((string) ($entry->original_shift_code ?? '')));
+        if ($origCode !== '' || trim((string) ($entry->original_shift ?? '')) !== '') {
+            $origResolved = self::resolveWorkingShift($entry->original_shift_code, $entry->original_shift, $shiftCodeMap);
+            if ($origResolved !== null) {
+                return [
+                    'shift' => $origResolved,
+                    'shift_code' => $origCode !== '' ? $origCode : $origResolved,
+                    'is_overridden' => true,
+                ];
+            }
         }
 
-        return 'cbm';
+        return null;
     }
 
     /**
@@ -352,13 +368,14 @@ class LeaderDailyCheckin extends Component
             ];
         }
 
-        $leaderCodeRaw = strtoupper(trim((string) ($entry->shift_code ?? '')));
+        $leaderCodeRaw = strtoupper(trim((string) ($entry->original_shift_code ?: ($entry->shift_code ?? ''))));
         $sc = $leaderCodeRaw !== ''
             ? ShiftCode::query()->where('code', $leaderCodeRaw)->first(['code', 'shift', 'time_range', 'label'])
             : null;
         $scMap = $sc ? collect([strtoupper(trim((string) $sc->code)) => $sc]) : collect();
-        $resolvedShift = self::resolveWorkingShift($entry->shift_code, $entry->shift, $scMap);
-        $leaderCode = $leaderCodeRaw !== '' ? $leaderCodeRaw : strtoupper(trim((string) ($entry->shift ?: '-')));
+        $effective = self::resolveEffectiveWorkingShift($entry, $scMap);
+        $resolvedShift = $effective['shift'] ?? null;
+        $leaderCode = $effective['shift_code'] ?? ($leaderCodeRaw !== '' ? $leaderCodeRaw : strtoupper(trim((string) ($entry->shift ?: '-'))));
 
         if ($resolvedShift === 'PAGI' || $resolvedShift === 'SIANG') {
             return [
@@ -453,16 +470,15 @@ class LeaderDailyCheckin extends Component
         $code = strtoupper(trim($code));
         abort_unless(array_key_exists($code, self::STATUS_OPTIONS), 422, 'Invalid attendance status.');
 
-        [$entry, $unit, $dateStr] = $this->authorizeEntry($rosterEntryId, $user);
+        [$entry, $unit, $dateStr, $employee, $canonicalStation, $effective] = $this->authorizeEntry($rosterEntryId, $user);
 
         $meta = self::STATUS_OPTIONS[$code];
-        $shiftCodeMeta = $entry->shift_code
-            ? ShiftCode::query()->where('code', $entry->shift_code)->first(['time_range'])
-            : null;
+        $shiftCodeMeta = ShiftCode::query()->where('code', $effective['shift_code'])->first(['time_range']);
         $scheduledStart = $this->extractScheduledStart($shiftCodeMeta?->time_range);
+        $nikKey = strtoupper(trim((string) $employee->nik));
 
         $existing = AttendanceRecord::query()
-            ->where('employee_nik', $entry->employee_id)
+            ->whereRaw('UPPER(TRIM(employee_nik)) = ?', [$nikKey])
             ->whereDate('work_date', $dateStr)
             ->first();
 
@@ -472,8 +488,8 @@ class LeaderDailyCheckin extends Component
             : ($existing?->notes ?: "Recorded by {$user->name} ({$meta['full']})");
 
         $payload = [
-            'employee_name' => $entry->employee_name,
-            'station' => strtoupper(trim((string) $entry->station)),
+            'employee_name' => $employee->name,
+            'station' => $canonicalStation,
             'status_code' => $code,
             'status_group' => $meta['group'],
             'scheduled_start' => $scheduledStart,
@@ -481,18 +497,30 @@ class LeaderDailyCheckin extends Component
             'notes' => $noteValue,
         ];
 
-        if ($existing) {
-            $existing->update($payload);
-        } else {
-            AttendanceRecord::query()->create(array_merge($payload, [
-                'employee_nik' => $entry->employee_id,
-                'work_date' => $dateStr,
-            ]));
-        }
+        DB::transaction(function () use ($existing, $payload, $employee, $dateStr, $entry, $canonicalStation, $code, $noteValue, $effective): void {
+            if ($existing) {
+                $existing->update($payload);
+            } else {
+                AttendanceRecord::query()->create(array_merge($payload, [
+                    'employee_nik' => $employee->nik,
+                    'work_date' => $dateStr,
+                ]));
+            }
+
+            $this->syncAttendanceToRoster(
+                $entry,
+                $employee,
+                $canonicalStation,
+                $code,
+                $noteValue,
+                $effective['shift_code'],
+                $effective['shift']
+            );
+        });
 
         $this->notes[$rosterEntryId] = $noteValue;
 
-        $this->dispatch('notify', icon: 'success', title: "{$entry->employee_name} marked {$code} ({$meta['full']}).");
+        $this->dispatch('notify', icon: 'success', title: "{$employee->name} marked {$code} ({$meta['full']}).");
     }
 
     public function toggleAttendance(int $rosterEntryId, string $code): void
@@ -503,10 +531,11 @@ class LeaderDailyCheckin extends Component
         $code = strtoupper(trim($code));
         abort_unless(array_key_exists($code, self::STATUS_OPTIONS), 422, 'Invalid attendance status.');
 
-        [$entry, $unit, $dateStr] = $this->authorizeEntry($rosterEntryId, $user);
+        [$entry, $unit, $dateStr, $employee] = $this->authorizeEntry($rosterEntryId, $user);
+        $nikKey = strtoupper(trim((string) $employee->nik));
 
         $existing = AttendanceRecord::query()
-            ->where('employee_nik', $entry->employee_id)
+            ->whereRaw('UPPER(TRIM(employee_nik)) = ?', [$nikKey])
             ->whereDate('work_date', $dateStr)
             ->first();
 
@@ -524,19 +553,26 @@ class LeaderDailyCheckin extends Component
         $user = auth()->user();
         abort_unless(self::canAccess($user), 403);
 
-        [$entry, $unit, $dateStr] = $this->authorizeEntry($rosterEntryId, $user);
+        [$entry, $unit, $dateStr, $employee, $canonicalStation] = $this->authorizeEntry($rosterEntryId, $user);
+        $nikKey = strtoupper(trim((string) $employee->nik));
 
-        $deleted = AttendanceRecord::query()
-            ->where('employee_nik', $entry->employee_id)
-            ->whereDate('work_date', $dateStr)
-            ->delete();
+        $deleted = DB::transaction(function () use ($nikKey, $dateStr, $entry, $employee, $canonicalStation): int {
+            $count = AttendanceRecord::query()
+                ->whereRaw('UPPER(TRIM(employee_nik)) = ?', [$nikKey])
+                ->whereDate('work_date', $dateStr)
+                ->delete();
+
+            $this->syncAttendanceToRoster($entry, $employee, $canonicalStation, null, null);
+
+            return $count;
+        });
 
         $this->notes[$rosterEntryId] = '';
 
         if ($deleted > 0) {
-            $this->dispatch('notify', icon: 'info', title: "{$entry->employee_name} attendance unchecked.");
+            $this->dispatch('notify', icon: 'info', title: "{$employee->name} attendance unchecked.");
         } else {
-            $this->dispatch('notify', icon: 'info', title: "{$entry->employee_name} has no attendance recorded.");
+            $this->dispatch('notify', icon: 'info', title: "{$employee->name} has no attendance recorded.");
         }
     }
 
@@ -555,11 +591,33 @@ class LeaderDailyCheckin extends Component
             return;
         }
 
-        $niksToClear = $rowsToClear->pluck('nik')->filter()->unique()->values()->all();
-        $cleared = AttendanceRecord::query()
-            ->whereDate('work_date', $dateStr)
-            ->whereIn('employee_nik', $niksToClear)
-            ->delete();
+        $niksToClear = $rowsToClear
+            ->pluck('nik')
+            ->map(static fn ($nik): string => strtoupper(trim((string) $nik)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $cleared = DB::transaction(function () use ($dateStr, $niksToClear, $rowsToClear): int {
+            $placeholders = implode(', ', array_fill(0, count($niksToClear), '?'));
+            $count = AttendanceRecord::query()
+                ->whereDate('work_date', $dateStr)
+                ->whereRaw("UPPER(TRIM(employee_nik)) IN ({$placeholders})", $niksToClear)
+                ->delete();
+
+            foreach ($rowsToClear as $row) {
+                $this->syncAttendanceToRoster(
+                    $row['entry'],
+                    $row['employee'],
+                    $row['station'],
+                    null,
+                    null
+                );
+            }
+
+            return $count;
+        });
 
         foreach ($rowsToClear as $row) {
             $this->notes[$row['id']] = '';
@@ -573,10 +631,11 @@ class LeaderDailyCheckin extends Component
         $user = auth()->user();
         abort_unless(self::canAccess($user), 403);
 
-        [$entry, $unit, $dateStr] = $this->authorizeEntry($rosterEntryId, $user);
+        [$entry, $unit, $dateStr, $employee] = $this->authorizeEntry($rosterEntryId, $user);
+        $nikKey = strtoupper(trim((string) $employee->nik));
 
         $existing = AttendanceRecord::query()
-            ->where('employee_nik', $entry->employee_id)
+            ->whereRaw('UPPER(TRIM(employee_nik)) = ?', [$nikKey])
             ->whereDate('work_date', $dateStr)
             ->first();
 
@@ -587,9 +646,14 @@ class LeaderDailyCheckin extends Component
         }
 
         $note = trim((string) ($this->notes[$rosterEntryId] ?? ''));
-        $existing->update(['notes' => $note !== '' ? $note : null]);
+        $noteValue = $note !== '' ? $note : null;
 
-        $this->dispatch('notify', icon: 'success', title: "Notes saved for {$entry->employee_name}.");
+        DB::transaction(function () use ($existing, $entry, $noteValue): void {
+            $existing->update(['notes' => $noteValue]);
+            $entry->update(['notes' => $noteValue]);
+        });
+
+        $this->dispatch('notify', icon: 'success', title: "Notes saved for {$employee->name}.");
     }
 
     public function markVisiblePresent(): void
@@ -601,34 +665,117 @@ class LeaderDailyCheckin extends Component
         $visibleRows = $this->buildRows($user, $dateStr);
         $marked = 0;
 
-        foreach ($visibleRows as $row) {
-            if ($row['status_code'] !== '') {
-                continue;
+        DB::transaction(function () use ($visibleRows, $dateStr, $user, &$marked): void {
+            foreach ($visibleRows as $row) {
+                if ($row['status_code'] !== '') {
+                    continue;
+                }
+
+                /** @var RosterEntry $entry */
+                $entry = $row['entry'];
+                /** @var Employee $employee */
+                $employee = $row['employee'];
+                $scheduledStart = $this->extractScheduledStart($row['time_range']);
+
+                AttendanceRecord::query()->create([
+                    'employee_nik' => $employee->nik,
+                    'employee_name' => $employee->name,
+                    'station' => $row['station'],
+                    'work_date' => $dateStr,
+                    'status_code' => 'H',
+                    'status_group' => 'hadir',
+                    'scheduled_start' => $scheduledStart,
+                    'source' => 'LEADER_CHECKIN',
+                    'notes' => "Bulk marked Present by {$user->name}",
+                ]);
+
+                $this->syncAttendanceToRoster(
+                    $entry,
+                    $employee,
+                    $row['station'],
+                    'H',
+                    null,
+                    $row['shift_code'],
+                    $row['shift']
+                );
+                $marked++;
             }
-
-            /** @var RosterEntry $entry */
-            $entry = $row['entry'];
-            $scheduledStart = $this->extractScheduledStart($row['time_range']);
-
-            AttendanceRecord::query()->create([
-                'employee_nik' => $entry->employee_id,
-                'employee_name' => $entry->employee_name,
-                'station' => strtoupper(trim((string) $entry->station)),
-                'work_date' => $dateStr,
-                'status_code' => 'H',
-                'status_group' => 'hadir',
-                'scheduled_start' => $scheduledStart,
-                'source' => 'LEADER_CHECKIN',
-                'notes' => "Bulk marked Present by {$user->name}",
-            ]);
-            $marked++;
-        }
+        });
 
         if ($marked > 0) {
             $this->dispatch('notify', icon: 'success', title: "{$marked} unmarked staff marked Present (H).");
         } else {
             $this->dispatch('notify', icon: 'info', title: 'All staff in the current filter already have an attendance status.');
         }
+    }
+
+    /**
+     * Posts Daily Attendance state and canonical Employee DB fields back onto the corresponding RosterEntry.
+     * Backs up original working shift when overriding to S/C/SPD/ASM and restores it on H or uncheck.
+     */
+    private function syncAttendanceToRoster(
+        RosterEntry $entry,
+        Employee $employee,
+        string $canonicalStation,
+        ?string $statusCode,
+        ?string $noteValue,
+        ?string $effectiveShiftCode = null,
+        ?string $effectiveShift = null
+    ): void {
+        $updates = [
+            'employee_name' => $employee->name,
+            'team' => $employee->canonicalTeam() ?? $entry->team,
+            'position' => $employee->position?->name ?: ($employee->job_title ?: $entry->position),
+            'aoc' => Employee::normalizeAiecCgkAoc($employee->aoc, $canonicalStation, $employee->division?->name),
+        ];
+
+        if (strtoupper(trim((string) $entry->station)) !== $canonicalStation) {
+            $conflict = DB::table('roster_entries')
+                ->where('id', '!=', $entry->id)
+                ->whereDate('work_date', $entry->work_date->toDateString())
+                ->whereRaw('UPPER(TRIM(station)) = ?', [$canonicalStation])
+                ->whereRaw('UPPER(TRIM(employee_id)) = ?', [strtoupper(trim((string) $entry->employee_id))])
+                ->exists();
+            if (! $conflict) {
+                $updates['station'] = $canonicalStation;
+            }
+        }
+
+        $hasBackup = $entry->original_shift_code !== null && trim((string) $entry->original_shift_code) !== '';
+
+        if ($statusCode !== null && in_array($statusCode, ['S', 'C', 'SPD', 'ASM'], true)) {
+            if (! $hasBackup) {
+                $origCode = $effectiveShiftCode ?: strtoupper(trim((string) $entry->shift_code));
+                $origShift = $effectiveShift ?: self::resolveWorkingShift($entry->shift_code, $entry->shift);
+                $updates['original_shift_code'] = $origCode !== '' ? $origCode : null;
+                $updates['original_shift'] = $origShift;
+            }
+            $updates['shift_code'] = $statusCode;
+            $updates['shift'] = null;
+            $updates['notes'] = $noteValue;
+        } elseif ($statusCode === 'H') {
+            if ($hasBackup) {
+                $updates['shift_code'] = $entry->original_shift_code;
+                $updates['shift'] = $entry->original_shift;
+                $updates['original_shift_code'] = null;
+                $updates['original_shift'] = null;
+            }
+            if ($noteValue !== null && ! str_starts_with($noteValue, 'Recorded by ') && ! str_starts_with($noteValue, 'Bulk marked Present by ')) {
+                $updates['notes'] = $noteValue;
+            } elseif ($hasBackup) {
+                $updates['notes'] = null;
+            }
+        } elseif ($statusCode === null) {
+            if ($hasBackup) {
+                $updates['shift_code'] = $entry->original_shift_code;
+                $updates['shift'] = $entry->original_shift;
+                $updates['original_shift_code'] = null;
+                $updates['original_shift'] = null;
+                $updates['notes'] = null;
+            }
+        }
+
+        $entry->update($updates);
     }
 
     public function resetFilters(): void
@@ -782,7 +929,7 @@ class LeaderDailyCheckin extends Component
     }
 
     /**
-     * @return array{0: RosterEntry, 1: string, 2: string}
+     * @return array{0: RosterEntry, 1: string, 2: string, 3: Employee, 4: string, 5: array{shift: string, shift_code: string, is_overridden: bool}}
      */
     private function authorizeEntry(int $rosterEntryId, User $user): array
     {
@@ -791,30 +938,33 @@ class LeaderDailyCheckin extends Component
 
         abort_unless($entry->work_date->toDateString() === $dateStr, 403, 'Roster entry does not match the active date.');
 
-        $entryShift = self::resolveWorkingShift($entry->shift_code, $entry->shift);
-        abort_unless($entryShift !== null, 422, 'Only staff scheduled to work can be recorded.');
+        $effective = self::resolveEffectiveWorkingShift($entry);
+        abort_unless($effective !== null, 422, 'Only staff scheduled to work can be recorded.');
 
+        $nikKey = strtoupper(trim((string) $entry->employee_id));
+        $employee = Employee::with(['division:id,name', 'position:id,name'])
+            ->whereRaw('UPPER(TRIM(nik)) = ?', [$nikKey])
+            ->first();
+        abort_unless($employee !== null && ! $employee->isSeparatedOn($dateStr), 422, 'Employee is not active in the Employee Database.');
+
+        $canonicalStation = strtoupper(trim((string) ($employee->station ?: $entry->station)));
         $allowedStations = self::allowedStationsFor($user);
-        $entrySta = strtoupper(trim((string) $entry->station));
-        if (is_array($allowedStations) && ! in_array($entrySta, $allowedStations, true)) {
+        if (is_array($allowedStations) && ! in_array($canonicalStation, $allowedStations, true)) {
             abort(403, 'You do not have access to this employee station.');
         }
 
         $leaderScope = self::resolveLeaderShiftScope($user, $dateStr);
-        if (is_array($leaderScope['allowed_shifts']) && ! in_array($entryShift, $leaderScope['allowed_shifts'], true)) {
+        if (is_array($leaderScope['allowed_shifts']) && ! in_array($effective['shift'], $leaderScope['allowed_shifts'], true)) {
             abort(403, 'This employee is outside your scheduled shift on this date.');
         }
 
-        $employee = Employee::with('division:id,name')
-            ->where('nik', $entry->employee_id)
-            ->first(['id', 'nik', 'division_id']);
         $unit = self::resolveUnitForEntry($entry, $employee);
         $allowedDivisions = self::allowedDivisionsFor($user);
         if (! in_array($unit, $allowedDivisions, true)) {
             abort(403, 'You do not have access to this employee unit.');
         }
 
-        return [$entry, $unit, $dateStr];
+        return [$entry, $unit, $dateStr, $employee, $canonicalStation, $effective];
     }
 
     /**
@@ -839,8 +989,13 @@ class LeaderDailyCheckin extends Component
             return collect();
         }
 
+        $selectedSta = strtoupper(trim($this->stationFilter));
+        if (! $ignoreStationFilter && $selectedSta !== '' && is_array($allowedStations) && ! in_array($selectedSta, $allowedStations, true)) {
+            return collect();
+        }
+
         $nonWorkingPlaceholders = implode(', ', array_fill(0, count(self::NON_WORKING_CODES), '?'));
-        $query = RosterEntry::query()
+        $entries = RosterEntry::query()
             ->whereDate('work_date', $dateStr)
             ->where(static function ($q) use ($nonWorkingPlaceholders): void {
                 $q->where(static function ($sq): void {
@@ -850,85 +1005,125 @@ class LeaderDailyCheckin extends Component
                     $sq->whereNotNull('shift_code')
                         ->whereRaw("TRIM(COALESCE(shift_code, '')) != ''")
                         ->whereRaw("UPPER(TRIM(shift_code)) NOT IN ({$nonWorkingPlaceholders})", self::NON_WORKING_CODES);
+                })->orWhere(static function ($sq): void {
+                    $sq->whereNotNull('original_shift_code')
+                        ->whereRaw("TRIM(COALESCE(original_shift_code, '')) != ''");
                 });
             })
             ->orderBy('station')
-            ->orderBy('employee_name');
+            ->orderBy('employee_name')
+            ->get();
 
-        if (is_array($allowedStations)) {
-            $query->whereIn('station', $allowedStations);
-        }
-
-        $selectedSta = strtoupper(trim($this->stationFilter));
-        if (! $ignoreStationFilter && $selectedSta !== '') {
-            if (is_array($allowedStations) && ! in_array($selectedSta, $allowedStations, true)) {
-                return collect();
-            }
-            $query->where('station', $selectedSta);
-        }
-
-        $entries = $query->get();
         if ($entries->isEmpty()) {
             return collect();
         }
 
-        $niks = $entries->pluck('employee_id')->filter()->unique()->values()->all();
-        $employees = Employee::with('division:id,name')
-            ->whereIn('nik', $niks)
-            ->get(['id', 'nik', 'name', 'division_id', 'job_title'])
-            ->keyBy(static fn (Employee $e): string => strtoupper(trim((string) $e->nik)));
+        $niks = $entries->pluck('employee_id')
+            ->map(static fn ($nik): string => strtoupper(trim((string) $nik)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
 
-        $shiftCodes = ShiftCode::query()
-            ->whereIn('code', $entries->pluck('shift_code')->filter()->map(static fn ($c): string => strtoupper(trim((string) $c)))->unique()->values()->all())
-            ->get(['code', 'shift', 'time_range', 'label'])
-            ->keyBy(static fn (ShiftCode $s): string => strtoupper(trim((string) $s->code)));
+        $employees = collect();
+        foreach (array_chunk($niks, 400) as $chunk) {
+            $placeholders = implode(', ', array_fill(0, count($chunk), '?'));
+            Employee::with(['division:id,name', 'position:id,name'])
+                ->whereRaw("UPPER(TRIM(nik)) IN ({$placeholders})", $chunk)
+                ->get(['id', 'nik', 'name', 'station', 'aoc', 'division_id', 'position_id', 'job_title', 'status', 'resign_date'])
+                ->each(function (Employee $e) use (&$employees): void {
+                    $key = strtoupper(trim((string) $e->nik));
+                    if ($key !== '') {
+                        $employees->put($key, $e);
+                    }
+                });
+        }
 
-        $records = AttendanceRecord::query()
-            ->whereDate('work_date', $dateStr)
-            ->whereIn('employee_nik', $niks)
-            ->get()
-            ->keyBy(static fn (AttendanceRecord $r): string => strtoupper(trim((string) $r->employee_nik)));
+        $allShiftCodes = $entries->pluck('shift_code')
+            ->merge($entries->pluck('original_shift_code'))
+            ->filter()
+            ->map(static fn ($c): string => strtoupper(trim((string) $c)))
+            ->unique()
+            ->values()
+            ->all();
+
+        $shiftCodes = $allShiftCodes !== []
+            ? ShiftCode::query()
+                ->whereIn('code', $allShiftCodes)
+                ->get(['code', 'shift', 'time_range', 'label'])
+                ->keyBy(static fn (ShiftCode $s): string => strtoupper(trim((string) $s->code)))
+            : collect();
+
+        $records = collect();
+        foreach (array_chunk($niks, 400) as $chunk) {
+            $placeholders = implode(', ', array_fill(0, count($chunk), '?'));
+            AttendanceRecord::query()
+                ->whereDate('work_date', $dateStr)
+                ->whereRaw("UPPER(TRIM(employee_nik)) IN ({$placeholders})", $chunk)
+                ->get()
+                ->each(function (AttendanceRecord $r) use (&$records): void {
+                    $key = strtoupper(trim((string) $r->employee_nik));
+                    if ($key !== '') {
+                        $records->put($key, $r);
+                    }
+                });
+        }
 
         $selectedDiv = strtolower(trim($this->divisionFilter));
         $selectedShift = strtoupper(trim($this->shiftFilter));
         $searchLower = $ignoreSearch ? '' : mb_strtolower(trim($this->search));
         $allowedShifts = $leaderScope['allowed_shifts'];
 
-        return $entries->map(function (RosterEntry $entry) use ($employees, $shiftCodes, $records): ?array {
-            $resolvedShift = self::resolveWorkingShift($entry->shift_code, $entry->shift, $shiftCodes);
-            if ($resolvedShift === null) {
+        return $entries->map(function (RosterEntry $entry) use ($employees, $shiftCodes, $records, $dateStr): ?array {
+            $effective = self::resolveEffectiveWorkingShift($entry, $shiftCodes);
+            if ($effective === null) {
                 return null;
             }
 
             $nikKey = strtoupper(trim((string) $entry->employee_id));
-            $employee = $employees[$nikKey] ?? null;
+            /** @var Employee|null $employee */
+            $employee = $employees->get($nikKey);
+            if ($employee === null || $employee->isSeparatedOn($dateStr)) {
+                return null;
+            }
+
+            $canonicalStation = strtoupper(trim((string) ($employee->station ?: $entry->station)));
             $unit = self::resolveUnitForEntry($entry, $employee);
-            $codeKey = strtoupper(trim((string) ($entry->shift_code ?? '')));
-            $scMeta = $shiftCodes[$codeKey] ?? null;
-            $rec = $records[$nikKey] ?? null;
+            $codeKey = $effective['shift_code'];
+            $scMeta = $shiftCodes->get($codeKey);
+            $rec = $records->get($nikKey);
             $statusCode = strtoupper(trim((string) ($rec?->status_code ?? '')));
             if (! array_key_exists($statusCode, self::STATUS_OPTIONS)) {
                 $statusCode = '';
             }
+            $canonicalAoc = Employee::normalizeAiecCgkAoc($employee->aoc, $canonicalStation, $employee->division?->name);
 
             return [
                 'id' => (int) $entry->id,
                 'entry' => $entry,
-                'nik' => (string) $entry->employee_id,
-                'name' => (string) $entry->employee_name,
-                'position' => (string) ($entry->position ?: ($employee?->job_title ?? '-')),
-                'station' => strtoupper(trim((string) $entry->station)),
-                'team' => strtoupper(trim((string) ($entry->team ?? ''))),
+                'employee' => $employee,
+                'nik' => (string) $employee->nik,
+                'name' => (string) $employee->name,
+                'position' => (string) ($employee->position?->name ?: ($employee->job_title ?: ($entry->position ?: '-'))),
+                'station' => $canonicalStation,
+                'team' => (string) ($employee->canonicalTeam() ?? strtoupper(trim((string) ($entry->team ?? '')))),
+                'aoc' => $canonicalAoc,
                 'unit' => $unit,
                 'unit_label' => self::DIVISION_LABELS[$unit] ?? strtoupper($unit),
-                'shift' => $resolvedShift,
+                'shift' => $effective['shift'],
                 'shift_code' => $codeKey !== '' ? $codeKey : '-',
                 'time_range' => (string) ($scMeta?->time_range ?? ''),
                 'status_code' => $statusCode,
                 'notes' => (string) ($rec?->notes ?? ''),
                 'source' => (string) ($rec?->source ?? ''),
             ];
-        })->filter()->filter(function (array $row) use ($allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $searchLower): bool {
+        })->filter()->filter(function (array $row) use ($allowedStations, $selectedSta, $ignoreStationFilter, $allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $searchLower): bool {
+            if (is_array($allowedStations) && ! in_array($row['station'], $allowedStations, true)) {
+                return false;
+            }
+            if (! $ignoreStationFilter && $selectedSta !== '' && $row['station'] !== $selectedSta) {
+                return false;
+            }
             if (! in_array($row['unit'], $allowedDivisions, true)) {
                 return false;
             }
@@ -945,7 +1140,7 @@ class LeaderDailyCheckin extends Component
                 return false;
             }
             if ($searchLower !== '') {
-                $haystack = mb_strtolower("{$row['name']} {$row['nik']} {$row['shift_code']} {$row['position']} {$row['station']}");
+                $haystack = mb_strtolower("{$row['name']} {$row['nik']} {$row['shift_code']} {$row['position']} {$row['station']} {$row['aoc']}");
                 if (! str_contains($haystack, $searchLower)) {
                     return false;
                 }
@@ -1398,7 +1593,7 @@ class LeaderDailyCheckin extends Component
                     return false;
                 }
                 if ($searchLower !== '') {
-                    $haystack = mb_strtolower("{$row['name']} {$row['nik']} {$row['shift_code']} {$row['position']} {$row['station']}");
+                    $haystack = mb_strtolower("{$row['name']} {$row['nik']} {$row['shift_code']} {$row['position']} {$row['station']} {$row['aoc']}");
                     if (! str_contains($haystack, $searchLower)) {
                         return false;
                     }
@@ -1441,15 +1636,7 @@ class LeaderDailyCheckin extends Component
         $stationOptions = is_array($allowedStations)
             ? $allowedStations
             : collect(array_merge(
-                RosterEntry::query()
-                    ->whereDate('work_date', $dateStr)
-                    ->whereNotNull('station')
-                    ->whereRaw("TRIM(COALESCE(station, '')) != ''")
-                    ->distinct()
-                    ->orderBy('station')
-                    ->pluck('station')
-                    ->map(static fn ($s): string => strtoupper(trim((string) $s)))
-                    ->all(),
+                $scopeRows->pluck('station')->map(static fn ($s): string => strtoupper(trim((string) $s)))->all(),
                 array_column($stationStatus['stations'] ?? [], 'code')
             ))->filter()->unique()->sort()->values()->all();
 

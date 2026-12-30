@@ -506,7 +506,12 @@
                                 </td>
                                 <td>
                                     <div style="display:flex; flex-direction:column; gap:.2rem; align-items:flex-start;">
-                                        <span class="la-unit-badge">{{ $row['unit_label'] }}</span>
+                                        <div style="display:flex; flex-wrap:wrap; gap:.22rem; align-items:center;">
+                                            <span class="la-unit-badge">{{ $row['unit_label'] }}</span>
+                                            @if(!empty($row['aoc']))
+                                                <span class="la-unit-badge">{{ $row['aoc'] }}</span>
+                                            @endif
+                                        </div>
                                         <span style="font-size:.72rem; font-weight:700; color:var(--cbm-text-muted);">{{ $row['station'] }}</span>
                                     </div>
                                 </td>
@@ -574,7 +579,7 @@
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:.5rem;">
                             <div>
                                 <div style="font-weight:800; font-size:.9rem; color:var(--cbm-text);">{{ $idx + 1 }}. {{ $row['name'] }}</div>
-                                <div style="font-size:.74rem; color:var(--cbm-text-muted);">{{ $row['nik'] }} &middot; {{ $row['unit_label'] }} &middot; {{ $row['station'] }}</div>
+                                <div style="font-size:.74rem; color:var(--cbm-text-muted);">{{ $row['nik'] }} &middot; {{ $row['unit_label'] }}@if(!empty($row['aoc'])) ({{ $row['aoc'] }})@endif &middot; {{ $row['station'] }}</div>
                             </div>
                             <div style="text-align:right; flex-shrink:0;">
                                 <span class="la-shift-badge la-shift-{{ $row['shift'] }}">{{ $row['shift'] }}</span>

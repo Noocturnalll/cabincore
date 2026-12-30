@@ -12,6 +12,7 @@ use App\Models\RosterEntry;
 use App\Models\ShiftCode;
 use App\Models\User;
 use App\Services\Attendance\AttendanceScorer;
+use App\Services\Roster\RosterManpowerService;
 use Carbon\Carbon;
 use Database\Seeders\RegistryPermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -668,5 +669,164 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         $this->assertDatabaseMissing('attendance_records', ['employee_nik' => 'BV101', 'work_date' => $this->date]);
         $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'BV102', 'work_date' => $this->date]);
         $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'BV103', 'work_date' => $this->date]);
+    }
+
+    public function test_daily_attendance_pulls_canonical_profile_from_employee_db_and_excludes_resigned_or_unregistered_staff(): void
+    {
+        $admin = $this->makeUser(RoleHelper::SUPER_ADMIN, null);
+
+        // Employee DB has authoritative name, station, division, job_title, and AOC
+        Employee::create([
+            'nik' => 'EM101',
+            'name' => 'BUDI RESMI DB',
+            'station' => 'CGK',
+            'division_id' => $this->divAiec->id,
+            'job_title' => 'STAFF AC RESMI',
+            'aoc' => 'JT',
+            'status' => 'Aktif',
+        ]);
+
+        // Stale roster entry has old name, old station (SUB), old team (CBM), old position
+        $staleEntry = RosterEntry::create([
+            'work_date' => $this->date,
+            'station' => 'SUB',
+            'employee_id' => 'EM101',
+            'employee_name' => 'BUDI LAMA ROSTER',
+            'team' => 'CBM',
+            'position' => 'JABATAN LAMA',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+
+        // Resigned employee with resign_date <= work_date must be excluded
+        Employee::create([
+            'nik' => 'EM102',
+            'name' => 'RESIGNED STAFF',
+            'station' => 'CGK',
+            'division_id' => $this->divAiec->id,
+            'status' => 'Resign',
+            'resign_date' => '2026-12-19',
+        ]);
+        $resignedEntry = RosterEntry::create([
+            'work_date' => $this->date,
+            'station' => 'CGK',
+            'employee_id' => 'EM102',
+            'employee_name' => 'RESIGNED STAFF',
+            'team' => 'AIEC',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+
+        // Roster entry with no matching Employee DB record must be excluded
+        $unregisteredEntry = RosterEntry::create([
+            'work_date' => $this->date,
+            'station' => 'CGK',
+            'employee_id' => 'EM999',
+            'employee_name' => 'ORPHAN ROSTER STAFF',
+            'team' => 'AIEC',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(LeaderDailyCheckin::class)
+            ->set('stationFilter', 'CGK')
+            ->set('divisionFilter', 'aiec')
+            ->assertSee('BUDI RESMI DB')
+            ->assertSee('STAFF AC RESMI')
+            ->assertSee('JT')
+            ->assertDontSee('BUDI LAMA ROSTER')
+            ->assertDontSee('RESIGNED STAFF')
+            ->assertDontSee('ORPHAN ROSTER STAFF');
+
+        // Attempting to check in resigned or unregistered staff is blocked with 422
+        Livewire::actingAs($admin)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $resignedEntry->id, 'H')
+            ->assertStatus(422);
+
+        Livewire::actingAs($admin)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $unregisteredEntry->id, 'H')
+            ->assertStatus(422);
+
+        // Checking in EM101 syncs canonical Employee DB fields onto both attendance_records & roster_entries
+        Livewire::actingAs($admin)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $staleEntry->id, 'H');
+
+        $this->assertDatabaseHas('attendance_records', [
+            'employee_nik' => 'EM101',
+            'employee_name' => 'BUDI RESMI DB',
+            'station' => 'CGK',
+            'status_code' => 'H',
+        ]);
+
+        $staleEntry->refresh();
+        $this->assertSame('BUDI RESMI DB', $staleEntry->employee_name);
+        $this->assertSame('CGK', $staleEntry->station);
+        $this->assertSame('AIEC', $staleEntry->team);
+        $this->assertSame('STAFF AC RESMI', $staleEntry->position);
+        $this->assertSame('JT', $staleEntry->aoc);
+    }
+
+    public function test_daily_attendance_posts_status_to_roster_and_restores_original_shift_on_present_or_uncheck(): void
+    {
+        $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK');
+        $entry = $this->seedRosterPerson('PS101', 'Siti Post Roster', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+
+        // 1. Mark S (Sick) -> posts S & shift=null to roster_entries while backing up P40/PAGI
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $entry->id, 'S')
+            ->assertSee('Siti Post Roster')
+            ->assertSee('P40');
+
+        $entry->refresh();
+        $this->assertSame('S', $entry->shift_code);
+        $this->assertNull($entry->shift);
+        $this->assertSame('P40', $entry->original_shift_code);
+        $this->assertSame('PAGI', $entry->original_shift);
+
+        // RosterManpowerService::dailySummary immediately reflects S (SAKIT) instead of WORKING
+        $daily = app(RosterManpowerService::class)->dailySummary($this->date, 'CGK', 'AIEC');
+        $this->assertSame(1, $daily['kpis']['sakit']);
+        $this->assertSame(0, $daily['kpis']['working']);
+
+        // 2. Switch back to H (Present) -> restores original P40/PAGI shift on roster_entries
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $entry->id, 'H');
+
+        $entry->refresh();
+        $this->assertSame('P40', $entry->shift_code);
+        $this->assertSame('PAGI', $entry->shift);
+        $this->assertNull($entry->original_shift_code);
+        $this->assertNull($entry->original_shift);
+
+        // 3. Mark C (Leave) then Uncheck (clearAttendance) -> deletes attendance_records & restores P40/PAGI
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setAttendance', $entry->id, 'C');
+
+        $entry->refresh();
+        $this->assertSame('C', $entry->shift_code);
+        $this->assertNull($entry->shift);
+        $this->assertSame('P40', $entry->original_shift_code);
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('clearAttendance', $entry->id);
+
+        $this->assertDatabaseMissing('attendance_records', [
+            'employee_nik' => 'PS101',
+            'work_date' => $this->date,
+        ]);
+
+        $entry->refresh();
+        $this->assertSame('P40', $entry->shift_code);
+        $this->assertSame('PAGI', $entry->shift);
+        $this->assertNull($entry->original_shift_code);
+        $this->assertNull($entry->original_shift);
     }
 }

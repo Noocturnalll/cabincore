@@ -144,11 +144,24 @@ class RosterImporter
             if (! $rows) {
                 continue;
             }
-            $station = strtoupper(trim($ws->getTitle()));
-            $uniqueStations[$station] = true;
-            $stats['entries'] += count($rows);
-            if (! $dryRun) {
-                $this->store($station, $rows);
+            $groupedByStation = [];
+            foreach ($rows as $row) {
+                $rowSta = strtoupper(trim((string) ($row['station'] ?? $ws->getTitle())));
+                if ($rowSta === '') {
+                    continue;
+                }
+                unset($row['station']);
+                $groupedByStation[$rowSta][] = $row;
+            }
+            foreach ($groupedByStation as $station => $stnRows) {
+                if (! $stnRows) {
+                    continue;
+                }
+                $uniqueStations[$station] = true;
+                $stats['entries'] += count($stnRows);
+                if (! $dryRun) {
+                    $this->store($station, $stnRows);
+                }
             }
         }
 
@@ -287,16 +300,22 @@ class RosterImporter
             }
 
             $name = $profile !== null ? $profile['name'] : $rawName;
-            $position = $rawPosition !== '' ? $rawPosition : ($profile['position'] ?? '');
-            $team = $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $dirCache);
+            $station = ($profile !== null && $profile['station'] !== '') ? $profile['station'] : $sheetStation;
+            $position = ($profile !== null && $profile['position'] !== '') ? $profile['position'] : $rawPosition;
+            $team = ($profile !== null && $profile['canonical_team'] !== null)
+                ? $profile['canonical_team']
+                : $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $dirCache);
             $aoc = $profile !== null
-                ? Employee::normalizeAiecCgkAoc($profile['aoc'], $sheetStation, $profile['division'])
+                ? Employee::normalizeAiecCgkAoc($profile['aoc'], $station, $profile['division'])
                 : null;
 
             foreach ($dates as $c => $date) {
                 $code = strtoupper(trim((string) $ws->getCell([$c, $r])->getValue()));
                 if ($code === '') {
                     continue;   // empty cell = no entry (not a working day)
+                }
+                if ($this->isProfileSeparatedOnDate($profile, $date)) {
+                    continue;
                 }
                 // The same person can be listed twice on one sheet; the first row wins so nobody counts double
                 if (isset($seen[$date.'|'.$id])) {
@@ -310,6 +329,7 @@ class RosterImporter
                     $stats['unknown_codes'][$code] = ($stats['unknown_codes'][$code] ?? 0) + 1;
                 }
                 $rows[] = [
+                    'station' => $station,
                     'work_date' => $date,
                     'employee_id' => $id,
                     'employee_name' => $name !== '' ? $name : null,
@@ -413,13 +433,17 @@ class RosterImporter
             }
 
             $name = $profile !== null ? $profile['name'] : $rawName;
-            if ($rawStation === '') {
-                $rawStation = ($profile['station'] ?? '') !== '' ? $profile['station'] : 'CGK';
+            if ($profile !== null && $profile['station'] !== '') {
+                $rawStation = $profile['station'];
+            } elseif ($rawStation === '') {
+                $rawStation = 'CGK';
             }
             $station = substr(strtoupper(trim($rawStation)), 0, 10);
 
-            $position = $rawPosition !== '' ? $rawPosition : ($profile['position'] ?? '');
-            $team = $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $dirCache);
+            $position = ($profile !== null && $profile['position'] !== '') ? $profile['position'] : $rawPosition;
+            $team = ($profile !== null && $profile['canonical_team'] !== null)
+                ? $profile['canonical_team']
+                : $this->resolveTeam($id, $position !== '' ? $position : null, $sheetTeam, $dirCache);
             $aoc = $profile !== null
                 ? Employee::normalizeAiecCgkAoc($profile['aoc'], $station, $profile['division'])
                 : null;
@@ -430,6 +454,9 @@ class RosterImporter
                     $code = 'OFF';
                 }
                 if ($code === '' || $code === '-') {
+                    continue;
+                }
+                if ($this->isProfileSeparatedOnDate($profile, $date)) {
                     continue;
                 }
 
@@ -461,6 +488,9 @@ class RosterImporter
             }
 
             foreach ($attCols as $c => $date) {
+                if ($this->isProfileSeparatedOnDate($profile, $date)) {
+                    continue;
+                }
                 $rawAtt = strtoupper(trim((string) $ws->getCell([$c, $r])->getValue()));
                 if ($rawAtt === '' || $rawAtt === '-') {
                     continue;
@@ -657,8 +687,8 @@ class RosterImporter
      * @return array{
      *   roster: array<string, string>,
      *   employee: array<string, string>,
-     *   by_nik: array<string, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>,
-     *   by_name: array<string, array<int, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>>
+     *   by_nik: array<string, array{nik: string, name: string, station: string, division: string, position: string, canonical_team: ?string, aoc: ?string, separated: bool, resign_date: string}>,
+     *   by_name: array<string, array<int, array{nik: string, name: string, station: string, division: string, position: string, canonical_team: ?string, aoc: ?string, separated: bool, resign_date: string}>>
      * }
      */
     private function loadEmployeeDirectoryCache(): array
@@ -683,7 +713,7 @@ class RosterImporter
         Employee::with(['division:id,name', 'position:id,name'])
             ->orderByRaw('CASE WHEN resign_date IS NULL THEN 0 ELSE 1 END')
             ->orderBy('id')
-            ->get(['id', 'nik', 'name', 'station', 'aoc', 'division_id', 'position_id', 'job_title'])
+            ->get(['id', 'nik', 'name', 'station', 'aoc', 'division_id', 'position_id', 'job_title', 'status', 'resign_date'])
             ->each(function (Employee $emp) use (&$employeeDivisions, &$byNik, &$byName): void {
                 $nikKey = strtoupper(trim((string) $emp->nik));
                 if ($nikKey === '') {
@@ -692,13 +722,17 @@ class RosterImporter
                 $divName = strtoupper(trim((string) ($emp->division?->name ?? '')));
                 $sta = strtoupper(trim((string) ($emp->station ?? '')));
                 $pos = trim((string) ($emp->position?->name ?: ($emp->job_title ?: '')));
+                $statusLower = strtolower(trim((string) ($emp->status ?? '')));
                 $record = [
                     'nik' => $nikKey,
                     'name' => trim((string) $emp->name),
                     'station' => $sta,
                     'division' => $divName,
                     'position' => $pos,
+                    'canonical_team' => Employee::canonicalTeamFor($divName, $pos),
                     'aoc' => Employee::normalizeAiecCgkAoc($emp->aoc, $sta, $divName),
+                    'separated' => $emp->resign_date !== null || in_array($statusLower, ['resign', 'nonaktif'], true),
+                    'resign_date' => $emp->resign_date?->toDateString() ?? '',
                 ];
 
                 $byNik[$nikKey] = $record;
@@ -721,13 +755,27 @@ class RosterImporter
     }
 
     /**
+     * @param  array{separated?: bool, resign_date?: string}|null  $profile
+     */
+    private function isProfileSeparatedOnDate(?array $profile, string $date): bool
+    {
+        if ($profile === null || ! ($profile['separated'] ?? false)) {
+            return false;
+        }
+
+        $cutoff = (string) ($profile['resign_date'] ?? '');
+
+        return $cutoff === '' || $date >= $cutoff;
+    }
+
+    /**
      * Resolves canonical employee profile from Employee DB (NIK first, normalized Name fallback).
      *
      * @param  array{
-     *   by_nik: array<string, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>,
-     *   by_name: array<string, array<int, array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}>>
+     *   by_nik: array<string, array{nik: string, name: string, station: string, division: string, position: string, canonical_team: ?string, aoc: ?string, separated: bool, resign_date: string}>,
+     *   by_name: array<string, array<int, array{nik: string, name: string, station: string, division: string, position: string, canonical_team: ?string, aoc: ?string, separated: bool, resign_date: string}>>
      * }  $cache
-     * @return array{nik: string, name: string, station: string, division: string, position: string, aoc: ?string}|null
+     * @return array{nik: string, name: string, station: string, division: string, position: string, canonical_team: ?string, aoc: ?string, separated: bool, resign_date: string}|null
      */
     private function resolveEmployeeProfile(mixed $rawId, string $rawName, ?string $rawStation, ?string $rawPosition, array $cache): ?array
     {
@@ -775,38 +823,19 @@ class RosterImporter
             return $sheetTeam;
         }
 
-        if (isset($teamCache['roster'][$employeeId])) {
-            return $teamCache['roster'][$employeeId];
-        }
-
         $div = $teamCache['employee'][$employeeId] ?? '';
         if ($div !== '') {
-            $mapped = match ($div) {
-                'AIEC', 'AIC' => 'AIEC',
-                'PAINTING' => 'PAINTING',
-                'CABIN' => 'CBM',
-                'SUPPORTING' => 'SUPPORTING',
-                default => null,
-            };
+            $mapped = Employee::canonicalTeamFor($div, $position);
             if ($mapped !== null) {
                 return $mapped;
             }
         }
 
-        if ($position !== null && $position !== '') {
-            $pos = strtoupper($position);
-
-            return match (true) {
-                str_contains($pos, 'AIRCRAFT CLEANING'), str_contains($pos, 'AIEC') => 'AIEC',
-                str_contains($pos, 'PAINTING') => 'PAINTING',
-                str_contains($pos, 'SURVEYOR'), str_contains($pos, '( PI )'), (bool) preg_match('/\bPI\b/', $pos) => 'PI',
-                str_contains($pos, 'IRREG') => 'IRREG',
-                str_contains($pos, 'CBM'), str_contains($pos, 'CABIN') => 'CBM',
-                default => null,
-            };
+        if (isset($teamCache['roster'][$employeeId])) {
+            return $teamCache['roster'][$employeeId];
         }
 
-        return null;
+        return Employee::canonicalTeamFor(null, $position);
     }
 
     /** @return array{0: string, 1: string, 2: ?string}|null */
@@ -900,11 +929,15 @@ class RosterImporter
             }
 
             $name = $profile !== null ? $profile['name'] : $rawName;
-            if ($station === '') {
-                $station = ($profile['station'] ?? '') !== '' ? $profile['station'] : 'CGK';
+            if ($profile !== null && $profile['station'] !== '') {
+                $station = $profile['station'];
+            } elseif ($station === '') {
+                $station = 'CGK';
             }
-            $position = $profile['position'] ?? null;
-            $team = $this->resolveTeam($cleanId, $position !== '' ? $position : null, '', $dirCache);
+            $position = ($profile !== null && $profile['position'] !== '') ? $profile['position'] : null;
+            $team = ($profile !== null && $profile['canonical_team'] !== null)
+                ? $profile['canonical_team']
+                : $this->resolveTeam($cleanId, $position !== '' ? $position : null, '', $dirCache);
             $aoc = $profile !== null
                 ? Employee::normalizeAiecCgkAoc($profile['aoc'], $station, $profile['division'])
                 : null;
@@ -914,6 +947,9 @@ class RosterImporter
                 $code = strtoupper(trim((string) $this->extractCleanValue($rawCode)));
                 if ($code === '') {
                     continue; // OFF / unscheduled
+                }
+                if ($this->isProfileSeparatedOnDate($profile, $date)) {
+                    continue;
                 }
 
                 $key = $date.'|'.$cleanId;

@@ -65,6 +65,9 @@ class LeaderDailyCheckin extends Component
     #[Url(as: 'div')]
     public string $divisionFilter = '';
 
+    #[Url(as: 'aoc')]
+    public string $aocFilter = '';
+
     #[Url(as: 'sh')]
     public string $shiftFilter = '';
 
@@ -199,6 +202,47 @@ class LeaderDailyCheckin extends Component
         }
 
         return RoleHelper::isSingleStationLeader($user) ? [] : null;
+    }
+
+    /**
+     * Resolve strictly locked AOC (JT, ID, IU, DCE) for single-station CGK AIEC Leaders.
+     * Checks users.aiec_aoc first and falls back to the leader's Employee DB record (by NIK).
+     * Returns null for non-CGK leaders, CBM/Painting leaders, PICs, Korhubs, and central admins.
+     */
+    public static function allowedAocFor(?User $user): ?string
+    {
+        if (
+            ! $user
+            || ! RoleHelper::isSingleStationLeader($user)
+            || ! $user->hasRole(RoleHelper::LEADER_AIEC)
+        ) {
+            return null;
+        }
+
+        $allowedStations = self::allowedStationsFor($user);
+        $userSta = strtoupper(trim((string) ($user->station ?? '')));
+        $isCgk = $userSta === 'CGK' || $allowedStations === ['CGK'];
+        if (! $isCgk) {
+            return null;
+        }
+
+        $fromUser = Employee::normalizeAiecCgkAoc($user->aiec_aoc, 'CGK', 'AIEC');
+        if ($fromUser !== null) {
+            return $fromUser;
+        }
+
+        $userNik = strtoupper(trim((string) ($user->nik ?? '')));
+        if ($userNik !== '') {
+            $emp = Employee::with('division:id,name')
+                ->whereRaw('UPPER(TRIM(nik)) = ?', [$userNik])
+                ->first(['id', 'nik', 'station', 'aoc', 'division_id']);
+
+            if ($emp !== null) {
+                return Employee::normalizeAiecCgkAoc($emp->aoc, $emp->station, $emp->division?->name);
+            }
+        }
+
+        return null;
     }
 
     public static function resolveUnitForEntry(RosterEntry $entry, ?Employee $employee = null): string
@@ -357,6 +401,44 @@ class LeaderDailyCheckin extends Component
         }
 
         if ($entry === null) {
+            $monthStart = Carbon::parse($dateStr)->startOfMonth()->toDateString();
+            $monthEnd = Carbon::parse($dateStr)->endOfMonth()->toDateString();
+            $hasMonthlyRoster = false;
+
+            if ($userNik !== '') {
+                $hasMonthlyRoster = RosterEntry::query()
+                    ->whereDate('work_date', '>=', $monthStart)
+                    ->whereDate('work_date', '<=', $monthEnd)
+                    ->whereRaw('LOWER(TRIM(employee_id)) = ?', [mb_strtolower($userNik)])
+                    ->exists();
+            }
+
+            if (! $hasMonthlyRoster && trim((string) ($user->name ?? '')) !== '') {
+                $allowedStations = self::allowedStationsFor($user);
+                $monthNameQuery = RosterEntry::query()
+                    ->whereDate('work_date', '>=', $monthStart)
+                    ->whereDate('work_date', '<=', $monthEnd)
+                    ->whereRaw('LOWER(TRIM(employee_name)) = ?', [mb_strtolower(trim((string) $user->name))]);
+
+                if (is_array($allowedStations) && $allowedStations !== []) {
+                    $monthNameQuery->whereIn('station', $allowedStations);
+                }
+
+                $hasMonthlyRoster = $monthNameQuery->exists();
+            }
+
+            if ($hasMonthlyRoster) {
+                return [
+                    'scoped' => true,
+                    'status' => 'off_duty',
+                    'leader_code' => 'OFF',
+                    'leader_shift' => null,
+                    'leader_time_range' => null,
+                    'allowed_shifts' => [],
+                    'group_label' => 'Off Duty',
+                ];
+            }
+
             return [
                 'scoped' => false,
                 'status' => 'not_in_roster',
@@ -432,6 +514,13 @@ class LeaderDailyCheckin extends Component
         } elseif ($this->divisionFilter !== '' && ! in_array($this->divisionFilter, $allowedDivisions, true)) {
             $this->divisionFilter = '';
         }
+
+        $lockedAoc = self::allowedAocFor($user);
+        if ($lockedAoc !== null) {
+            $this->aocFilter = $lockedAoc;
+        } elseif ($this->aocFilter !== '' && ! in_array(strtoupper(trim($this->aocFilter)), Employee::AIEC_CGK_AOCS, true)) {
+            $this->aocFilter = '';
+        }
     }
 
     public function updatedWorkDate(): void
@@ -449,6 +538,18 @@ class LeaderDailyCheckin extends Component
 
     public function updatedDivisionFilter(): void
     {
+        $this->resetPage();
+    }
+
+    public function updatedAocFilter(): void
+    {
+        $lockedAoc = self::allowedAocFor(auth()->user());
+        if ($lockedAoc !== null) {
+            $this->aocFilter = $lockedAoc;
+        } else {
+            $clean = strtoupper(trim($this->aocFilter));
+            $this->aocFilter = in_array($clean, Employee::AIEC_CGK_AOCS, true) ? $clean : '';
+        }
         $this->resetPage();
     }
 
@@ -785,7 +886,10 @@ class LeaderDailyCheckin extends Component
         $this->stationFilter = (is_array($allowedStations) && count($allowedStations) === 1)
             ? $allowedStations[0]
             : '';
-        $this->divisionFilter = '';
+        $this->divisionFilter = count($allowedDivisions = self::allowedDivisionsFor($user)) === 1
+            ? $allowedDivisions[0]
+            : '';
+        $this->aocFilter = self::allowedAocFor($user) ?? '';
         $this->shiftFilter = '';
         $this->search = '';
         $this->stationStatusFilter = 'all';
@@ -923,7 +1027,12 @@ class LeaderDailyCheckin extends Component
         }
 
         $lines[] = 'Terimakasih';
-        $lines[] = trim($divLabel.' '.$staLabel);
+        $activeAoc = self::allowedAocFor($user) ?? strtoupper(trim($this->aocFilter));
+        $footer = trim($divLabel.' '.$staLabel);
+        if ($activeAoc !== '' && in_array($activeAoc, Employee::AIEC_CGK_AOCS, true)) {
+            $footer .= ' - '.$activeAoc;
+        }
+        $lines[] = $footer;
 
         return implode("\n", $lines);
     }
@@ -962,6 +1071,14 @@ class LeaderDailyCheckin extends Component
         $allowedDivisions = self::allowedDivisionsFor($user);
         if (! in_array($unit, $allowedDivisions, true)) {
             abort(403, 'You do not have access to this employee unit.');
+        }
+
+        $lockedAoc = self::allowedAocFor($user);
+        if ($lockedAoc !== null) {
+            $employeeAoc = Employee::normalizeAiecCgkAoc($employee->aoc, $canonicalStation, $employee->division?->name);
+            if ($employeeAoc !== $lockedAoc) {
+                abort(403, "You can only record attendance for AIEC CGK AOC {$lockedAoc} staff.");
+            }
         }
 
         return [$entry, $unit, $dateStr, $employee, $canonicalStation, $effective];
@@ -1071,6 +1188,11 @@ class LeaderDailyCheckin extends Component
 
         $selectedDiv = strtolower(trim($this->divisionFilter));
         $selectedShift = strtoupper(trim($this->shiftFilter));
+        $lockedAoc = self::allowedAocFor($user);
+        $effectiveAoc = $lockedAoc ?? strtoupper(trim($this->aocFilter));
+        if ($effectiveAoc !== '' && ! in_array($effectiveAoc, Employee::AIEC_CGK_AOCS, true)) {
+            $effectiveAoc = '';
+        }
         $searchLower = $ignoreSearch ? '' : mb_strtolower(trim($this->search));
         $allowedShifts = $leaderScope['allowed_shifts'];
 
@@ -1117,7 +1239,7 @@ class LeaderDailyCheckin extends Component
                 'notes' => (string) ($rec?->notes ?? ''),
                 'source' => (string) ($rec?->source ?? ''),
             ];
-        })->filter()->filter(function (array $row) use ($allowedStations, $selectedSta, $ignoreStationFilter, $allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $searchLower): bool {
+        })->filter()->filter(function (array $row) use ($allowedStations, $selectedSta, $ignoreStationFilter, $allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $effectiveAoc, $searchLower): bool {
             if (is_array($allowedStations) && ! in_array($row['station'], $allowedStations, true)) {
                 return false;
             }
@@ -1126,6 +1248,15 @@ class LeaderDailyCheckin extends Component
             }
             if (! in_array($row['unit'], $allowedDivisions, true)) {
                 return false;
+            }
+            if ($effectiveAoc !== '') {
+                if (
+                    $row['station'] !== 'CGK'
+                    || $row['unit'] !== 'aiec'
+                    || strtoupper((string) ($row['aoc'] ?? '')) !== $effectiveAoc
+                ) {
+                    return false;
+                }
             }
             if (is_array($allowedShifts) && ! in_array($row['shift'], $allowedShifts, true)) {
                 return false;
@@ -1579,6 +1710,10 @@ class LeaderDailyCheckin extends Component
         $dateStr = $this->normalizeDate($this->workDate);
         $allowedStations = self::allowedStationsFor($user);
         $allowedDivisions = self::allowedDivisionsFor($user);
+        $lockedAoc = self::allowedAocFor($user);
+        if ($lockedAoc !== null) {
+            $this->aocFilter = $lockedAoc;
+        }
         $leaderShiftScope = self::resolveLeaderShiftScope($user, $dateStr);
 
         $scopeRows = $this->buildRows($user, $dateStr, $leaderShiftScope, ignoreStationFilter: true, ignoreSearch: true);
@@ -1648,6 +1783,14 @@ class LeaderDailyCheckin extends Component
             ? 'All Stations'
             : (count($allowedStations) === 0 ? 'Station Not Assigned' : 'STA '.implode(', ', $allowedStations));
 
+        $canSeeCgk = $allowedStations === null || in_array('CGK', $allowedStations, true);
+        $canSeeAiec = in_array('aiec', $allowedDivisions, true);
+        $showAocFilter = $lockedAoc === null
+            && $canSeeCgk
+            && $canSeeAiec
+            && ($this->stationFilter === '' || strtoupper(trim($this->stationFilter)) === 'CGK')
+            && ($this->divisionFilter === '' || strtolower(trim($this->divisionFilter)) === 'aiec');
+
         return view('livewire.modules.attendance.leader-daily-checkin', [
             'rows' => $pagedRows,
             'hasAnyRows' => $rows->isNotEmpty(),
@@ -1661,6 +1804,9 @@ class LeaderDailyCheckin extends Component
             'allowedDivisions' => $allowedDivisions,
             'divisionLabels' => self::DIVISION_LABELS,
             'stationOptions' => $stationOptions,
+            'lockedAoc' => $lockedAoc,
+            'aocOptions' => Employee::AIEC_CGK_AOCS,
+            'showAocFilter' => $showAocFilter,
             'scopeUnitLabel' => $scopeUnitLabel,
             'scopeStaLabel' => $scopeStaLabel,
             'leaderShiftScope' => $leaderShiftScope,

@@ -829,4 +829,114 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         $this->assertNull($entry->original_shift_code);
         $this->assertNull($entry->original_shift);
     }
+
+    public function test_aiec_cgk_leader_is_strictly_scoped_by_both_aoc_and_own_shift_and_implicit_off_day(): void
+    {
+        // Leader IU on Day shift (P33)
+        $leaderIuDay = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK', 'LIU01');
+        $leaderIuDay->update(['aiec_aoc' => 'IU']);
+        $this->seedRosterPerson('LIU01', 'Leader IU Pagi', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        Employee::where('nik', 'LIU01')->update(['aoc' => 'IU']);
+
+        // Leader JT on Night shift (M11)
+        $leaderJtNight = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK', 'LJT01');
+        $leaderJtNight->update(['aiec_aoc' => 'JT']);
+        $this->seedRosterPerson('LJT01', 'Leader JT Malam', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+        Employee::where('nik', 'LJT01')->update(['aoc' => 'JT']);
+
+        // Leader DCE without users.aiec_aoc set -> must still fall back to Employee DB AOC ('DCE')
+        $leaderDceOff = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK', 'LDCE01');
+        Employee::create([
+            'nik' => 'LDCE01',
+            'name' => 'Leader DCE Off',
+            'station' => 'CGK',
+            'division_id' => $this->divAiec->id,
+            'aoc' => 'DCE',
+            'status' => 'Aktif',
+        ]);
+        // Has a roster entry on another day in Dec 2026, but NO entry on $this->date (implicit OFF day)
+        RosterEntry::create([
+            'work_date' => '2026-12-21',
+            'station' => 'CGK',
+            'employee_id' => 'LDCE01',
+            'employee_name' => 'Leader DCE Off',
+            'team' => 'AIEC',
+            'aoc' => 'DCE',
+            'shift_code' => 'P33',
+            'shift' => 'PAGI',
+        ]);
+
+        // Seed subordinates across IU, JT, ID, DCE and Day (P33/S12) vs Night (M11)
+        $iuPagi = $this->seedRosterPerson('SUB_IU_P', 'Staff IU Pagi', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        Employee::where('nik', 'SUB_IU_P')->update(['aoc' => 'IU']);
+
+        $iuSiang = $this->seedRosterPerson('SUB_IU_S', 'Staff IU Siang', 'CGK', 'AIEC', $this->divAiec, 'SIANG', 'S12');
+        Employee::where('nik', 'SUB_IU_S')->update(['aoc' => 'IU']);
+
+        $iuMalam = $this->seedRosterPerson('SUB_IU_M', 'Staff IU Malam', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+        Employee::where('nik', 'SUB_IU_M')->update(['aoc' => 'IU']);
+
+        $jtPagi = $this->seedRosterPerson('SUB_JT_P', 'Staff JT Pagi', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        Employee::where('nik', 'SUB_JT_P')->update(['aoc' => 'JT']);
+
+        $jtMalam = $this->seedRosterPerson('SUB_JT_M', 'Staff JT Malam', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+        Employee::where('nik', 'SUB_JT_M')->update(['aoc' => 'JT']);
+
+        $idPagi = $this->seedRosterPerson('SUB_ID_P', 'Staff ID Pagi', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        Employee::where('nik', 'SUB_ID_P')->update(['aoc' => 'ID']);
+
+        $dcePagi = $this->seedRosterPerson('SUB_DCE_P', 'Staff DCE Pagi', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        Employee::where('nik', 'SUB_DCE_P')->update(['aoc' => 'DCE']);
+
+        // 1. Leader IU (P33) sees ONLY IU Morning-Afternoon, cannot view or check in IU Night or JT/ID/DCE
+        $iuComponent = Livewire::actingAs($leaderIuDay)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('AOC IU')
+            ->assertSee('Your Shift: P33')
+            ->assertSee('Staff IU Pagi')
+            ->assertSee('Staff IU Siang')
+            ->assertDontSee('Staff IU Malam')
+            ->assertDontSee('Staff JT Pagi')
+            ->assertDontSee('Staff JT Malam')
+            ->assertDontSee('Staff ID Pagi')
+            ->assertDontSee('Staff DCE Pagi')
+            ->call('setAttendance', $iuPagi->id, 'H')
+            ->call('setAttendance', $iuSiang->id, 'H')
+            ->call('openWhatsappModal');
+
+        $this->assertStringContainsString('AIEC CGK - IU', (string) $iuComponent->get('whatsappText'));
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'SUB_IU_P', 'status_code' => 'H']);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'SUB_IU_S', 'status_code' => 'H']);
+
+        // Leader IU (P33) is blocked (403) from checking in IU Night, JT Day, ID Day, DCE Day
+        Livewire::actingAs($leaderIuDay)->test(LeaderDailyCheckin::class)->call('setAttendance', $iuMalam->id, 'H')->assertForbidden();
+        Livewire::actingAs($leaderIuDay)->test(LeaderDailyCheckin::class)->call('setAttendance', $jtPagi->id, 'H')->assertForbidden();
+        Livewire::actingAs($leaderIuDay)->test(LeaderDailyCheckin::class)->call('setAttendance', $idPagi->id, 'H')->assertForbidden();
+        Livewire::actingAs($leaderIuDay)->test(LeaderDailyCheckin::class)->call('setAttendance', $dcePagi->id, 'H')->assertForbidden();
+
+        // 2. Leader JT (M11) sees ONLY JT Night, cannot view or check in JT Day or IU Night
+        Livewire::actingAs($leaderJtNight)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('AOC JT')
+            ->assertSee('Your Shift: M11')
+            ->assertSee('Staff JT Malam')
+            ->assertDontSee('Staff JT Pagi')
+            ->assertDontSee('Staff IU Malam')
+            ->assertDontSee('Staff IU Pagi')
+            ->call('setAttendance', $jtMalam->id, 'H');
+
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'SUB_JT_M', 'status_code' => 'H']);
+        Livewire::actingAs($leaderJtNight)->test(LeaderDailyCheckin::class)->call('setAttendance', $jtPagi->id, 'H')->assertForbidden();
+        Livewire::actingAs($leaderJtNight)->test(LeaderDailyCheckin::class)->call('setAttendance', $iuMalam->id, 'H')->assertForbidden();
+
+        // 3. Leader DCE on implicit OFF day (no row on Dec 20, has row on Dec 21) resolves AOC=DCE from Employee DB and is Off Duty
+        $this->assertSame('DCE', LeaderDailyCheckin::allowedAocFor($leaderDceOff));
+        Livewire::actingAs($leaderDceOff)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('AOC DCE')
+            ->assertSee('Off Duty')
+            ->assertDontSee('Staff DCE Pagi')
+            ->call('setAttendance', $dcePagi->id, 'H')
+            ->assertForbidden();
+    }
 }

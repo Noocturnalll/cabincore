@@ -128,6 +128,9 @@
         <div class="mod-title-block">
             <div class="mod-title-accent mod-title-accent-blue">
                 {{ $scopeUnitLabel }} &bull; {{ $scopeStaLabel }}
+                @if(!empty($lockedAoc))
+                    &bull; AOC {{ $lockedAoc }}
+                @endif
                 @if(!empty($leaderShiftScope['scoped']))
                     &bull; Your Shift: {{ $leaderShiftScope['leader_code'] }} &middot; {{ $leaderShiftScope['group_label'] }}@if(!empty($leaderShiftScope['leader_time_range'])) &middot; {{ $leaderShiftScope['leader_time_range'] }}@endif
                 @endif
@@ -385,6 +388,17 @@
                 </div>
             @else
                 <span class="la-unit-badge">{{ $scopeUnitLabel }}</span>
+            @endif
+
+            @if(!empty($lockedAoc))
+                <span class="la-unit-badge">AOC {{ $lockedAoc }}</span>
+            @elseif(!empty($showAocFilter))
+                <select wire:model.live="aocFilter" class="mod-input" aria-label="Filter AOC AIEC CGK" style="font-size:.82rem; padding:.4rem .65rem;">
+                    <option value="">All AOC</option>
+                    @foreach($aocOptions as $aocCode)
+                        <option value="{{ $aocCode }}">AOC {{ $aocCode }}</option>
+                    @endforeach
+                </select>
             @endif
         </div>
 

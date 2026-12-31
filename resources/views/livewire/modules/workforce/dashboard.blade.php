@@ -192,6 +192,9 @@
             </div>
         </div>
 
+        {{-- Monitoring Karyawan Resign (Cards, Timeline, Preview Table & Detail Modal) --}}
+        @include('livewire.modules.workforce.partials.resign-monitoring-panel')
+
         {{-- Active Days & Absence Calendar (Click to View Details) --}}
         <div class="mod-card" style="margin-bottom:.85rem;">
             <div class="mod-toolbar" style="flex-wrap:wrap;gap:.65rem;justify-content:space-between;">

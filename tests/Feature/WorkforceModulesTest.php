@@ -695,4 +695,86 @@ class WorkforceModulesTest extends TestCase
             ->assertSet('selectedKorhub', '')
             ->assertDontSee('Staff Korhub Dua');
     }
+
+    public function test_workforce_dashboard_renders_resign_monitoring_section_and_detail_modal_with_dates_and_filters(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $this->seed(\Database\Seeders\CbmStationSeeder::class);
+        \App\Models\CbmStation::flushCache();
+
+        $resignDate1 = now()->subDay()->toDateString();
+        $resignDate2 = now()->subMonthsNoOverflow(2)->toDateString();
+        $monthFilter2 = now()->subMonthsNoOverflow(2)->format('Y-m');
+
+        Employee::firstOrCreate(['nik' => 'RES-1'], [
+            'name' => 'Ari Resign CGK',
+            'station' => 'CGK',
+            'division_id' => $fx['division']->id,
+            'status' => 'Resign',
+            'contract_type' => 'PKWT',
+            'join_date' => now()->subYears(2)->toDateString(),
+            'resign_date' => $resignDate1,
+            'resign_reason' => 'Pindah domisili',
+        ]);
+
+        Employee::firstOrCreate(['nik' => 'RES-2'], [
+            'name' => 'Tono Resign KNO',
+            'station' => 'KNO',
+            'division_id' => $fx['division']->id,
+            'status' => 'Resign',
+            'contract_type' => 'PKWTT',
+            'resign_date' => $resignDate2,
+            'resign_reason' => 'Melanjutkan studi',
+        ]);
+
+        Employee::firstOrCreate(['nik' => 'NON-1'], [
+            'name' => 'Joko Nonaktif',
+            'station' => 'CGK',
+            'division_id' => $fx['division']->id,
+            'status' => 'Nonaktif',
+            'resign_date' => null,
+        ]);
+
+        $component = Livewire::actingAs($fx['manager'])
+            ->test(WorkforceDashboard::class)
+            ->assertOk()
+            ->assertSee('Monitoring Karyawan Resign')
+            ->assertSee('Ari Resign CGK')
+            ->assertSee('Pindah domisili')
+            ->assertSee('Tono Resign KNO')
+            ->assertSee('Melanjutkan studi')
+            ->assertDontSee('Joko Nonaktif');
+
+        $component->call('openResignModal')
+            ->assertSet('showResignModal', true)
+            ->assertSee('Detail Karyawan Resign');
+
+        $component->call('setResignModalStaFilter', 'CGK')
+            ->assertSet('resignModalStaFilter', 'CGK')
+            ->assertSee('Ari Resign CGK')
+            ->assertSee('Menampilkan <strong>1</strong> dari <strong>2</strong> karyawan resign', false);
+
+        $component->call('setResignModalStaFilter', 'CGK')
+            ->call('setResignModalMonthFilter', $monthFilter2)
+            ->assertSet('resignModalMonthFilter', $monthFilter2)
+            ->assertSee('Tono Resign KNO')
+            ->assertSee('Menampilkan <strong>1</strong> dari <strong>2</strong> karyawan resign', false);
+
+        $component->call('closeResignModal')
+            ->assertSet('showResignModal', false);
+
+        // Korhub 1 scoped user must only see CGK resigned staff, not KNO
+        $korhub1User = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $korhub1User->assignRole(RoleHelper::KORHUB_1);
+
+        Livewire::actingAs($korhub1User)
+            ->test(WorkforceDashboard::class)
+            ->assertOk()
+            ->assertSee('Ari Resign CGK')
+            ->assertDontSee('Tono Resign KNO');
+    }
 }

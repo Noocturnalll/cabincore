@@ -5,6 +5,7 @@ namespace App\Livewire\Modules\Workforce;
 use App\Helpers\RoleHelper;
 use App\Livewire\Concerns\HasWorkforceDiscrepancies;
 use App\Livewire\Concerns\HasWorkforceScheduleRequests;
+use App\Models\CbmStation;
 use App\Models\Employee;
 use App\Models\RegistryRecord;
 use App\Models\RosterEntry;
@@ -58,6 +59,18 @@ class Dashboard extends Component
 
     public string $korhubModalSearch = '';
 
+    public string $resignPeriod = 'all';
+
+    public string $resignMonth = '';
+
+    public bool $showResignModal = false;
+
+    public string $resignModalMonthFilter = '';
+
+    public string $resignModalStaFilter = '';
+
+    public string $resignModalSearch = '';
+
     public function mount(): void
     {
         abort_unless($this->canView(), 403);
@@ -80,6 +93,8 @@ class Dashboard extends Component
         $this->korhubAbsenceDate = $this->clampKorhubAbsenceDate(
             $this->korhubAbsenceDate !== '' ? $this->korhubAbsenceDate : $this->activeDate
         );
+
+        $this->resignMonth = $this->clampResignMonth($this->resignMonth);
     }
 
     public function canView(): bool
@@ -248,6 +263,61 @@ class Dashboard extends Component
         return $parsed > $today ? $today : $parsed;
     }
 
+    public function setResignPeriod(string $period): void
+    {
+        $this->resignPeriod = in_array($period, ['all', 'month', 'year'], true) ? $period : 'all';
+    }
+
+    public function updatedResignMonth(): void
+    {
+        $this->resignMonth = $this->clampResignMonth($this->resignMonth);
+    }
+
+    public function openResignModal(?string $monthFilter = null, ?string $staFilter = null): void
+    {
+        $this->showResignModal = true;
+        $this->resignModalMonthFilter = trim((string) ($monthFilter ?? ''));
+        $this->resignModalStaFilter = strtoupper(trim((string) ($staFilter ?? '')));
+        $this->resignModalSearch = '';
+    }
+
+    public function closeResignModal(): void
+    {
+        $this->showResignModal = false;
+        $this->resignModalMonthFilter = '';
+        $this->resignModalStaFilter = '';
+        $this->resignModalSearch = '';
+    }
+
+    public function setResignModalMonthFilter(string $ym): void
+    {
+        $clean = trim($ym);
+        $this->resignModalMonthFilter = $this->resignModalMonthFilter === $clean ? '' : $clean;
+    }
+
+    public function setResignModalStaFilter(string $sta): void
+    {
+        $clean = strtoupper(trim($sta));
+        $this->resignModalStaFilter = $this->resignModalStaFilter === $clean ? '' : $clean;
+    }
+
+    private function clampResignMonth(?string $raw): string
+    {
+        $maxMonth = now()->format('Y-m');
+        $val = trim((string) $raw);
+        if (preg_match('/^\d{4}-\d{2}$/', $val) !== 1) {
+            return $maxMonth;
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', $val.'-01')->format('Y-m');
+        } catch (\Throwable) {
+            return $maxMonth;
+        }
+
+        return $parsed > $maxMonth ? $maxMonth : $parsed;
+    }
+
     public function render(
         RosterManpowerService $manpowerService,
         RosterScheduleRequestService $requestService,
@@ -332,6 +402,37 @@ class Dashboard extends Component
             $activeCalendar = $manpowerService->monthlyActiveAbsenceCalendar($calMonth, $staScope, $teamLimit);
             $expiryQuickSummary = $this->fiveDomainExpirySummary($staScope);
             $headcountStats = $this->personnelHeadcountSummary($staScope);
+            $resignSummary = $this->resignMonitoringSummary($staScope, $teamLimit);
+            $resignModalRows = [];
+            if ($this->showResignModal) {
+                $rmMonth = trim($this->resignModalMonthFilter);
+                $rmSta = strtoupper(trim($this->resignModalStaFilter));
+                $rmNeedle = mb_strtolower(trim($this->resignModalSearch));
+                foreach ($resignSummary['all_items'] as $rItem) {
+                    if ($rmMonth !== '' && $rItem['resign_month'] !== $rmMonth) {
+                        continue;
+                    }
+                    if ($rmSta !== '' && $rItem['station'] !== $rmSta) {
+                        continue;
+                    }
+                    if ($rmNeedle !== '') {
+                        $haystack = mb_strtolower(implode(' ', [
+                            $rItem['name'] ?? '',
+                            $rItem['nik'] ?? '',
+                            $rItem['station'] ?? '',
+                            $rItem['korhub'] ?? '',
+                            $rItem['division'] ?? '',
+                            $rItem['position'] ?? '',
+                            $rItem['reason'] ?? '',
+                            $rItem['resign_date_label'] ?? '',
+                        ]));
+                        if (! str_contains($haystack, $rmNeedle)) {
+                            continue;
+                        }
+                    }
+                    $resignModalRows[] = $rItem;
+                }
+            }
             $korhubAbsenceRecap = $manpowerService->korhubAbsenceRecap($korhubDate, $staScope, $teamLimit);
             $selectedKorhubData = null;
             if ($this->selectedKorhub !== '') {
@@ -410,6 +511,29 @@ class Dashboard extends Component
             ];
             $selectedKorhubData = null;
             $selectedKorhubAbsences = [];
+            $resignSummary = [
+                'total_all' => 0,
+                'pkwtt_count' => 0,
+                'pkwt_count' => 0,
+                'current_month_ym' => now()->format('Y-m'),
+                'current_month_label' => now()->locale('id')->translatedFormat('F Y'),
+                'current_month_count' => 0,
+                'selected_month_ym' => $this->clampResignMonth($this->resignMonth),
+                'selected_month_label' => '',
+                'selected_month_count' => 0,
+                'current_year' => now()->format('Y'),
+                'current_year_count' => 0,
+                'latest_resign_label' => '-',
+                'latest_resign_name' => '',
+                'peak_month_label' => '-',
+                'by_month' => [],
+                'by_station' => [],
+                'by_division' => [],
+                'filtered_items' => [],
+                'preview_items' => [],
+                'all_items' => [],
+            ];
+            $resignModalRows = [];
         }
 
         $requests = $this->tab === 'requests'
@@ -471,6 +595,9 @@ class Dashboard extends Component
             'korhubYesterdayDate' => $korhubYesterday,
             'selectedKorhubData' => $selectedKorhubData,
             'selectedKorhubAbsences' => $selectedKorhubAbsences,
+            'resignSummary' => $resignSummary,
+            'resignModalRows' => $resignModalRows,
+            'resignMaxMonth' => now()->format('Y-m'),
         ])->layout('components.layouts.app', ['title' => 'Workforce Dashboard']);
     }
 
@@ -531,6 +658,289 @@ class Dashboard extends Component
             'pkwtt' => $active->where('contract_type', 'PKWTT')->count(),
             'pkwt' => $active->where('contract_type', '!=', 'PKWTT')->count(),
         ];
+    }
+
+    /**
+     * Build scoped resignation summary (totals, monthly timeline, STA/division breakdown, and list).
+     *
+     * @param  string|array<int, string>|null  $stationLimit
+     * @return array<string, mixed>
+     */
+    private function resignMonitoringSummary(string|array|null $stationLimit = null, ?string $teamLimit = null): array
+    {
+        $q = Employee::query()
+            ->with(['division:id,name', 'position:id,name'])
+            ->where(static function ($sub): void {
+                $sub->whereNotNull('resign_date')
+                    ->orWhereRaw("LOWER(TRIM(COALESCE(status, ''))) = 'resign'");
+            });
+        $this->applyStationLimitToQuery($q, $stationLimit);
+
+        $rows = $q->get([
+            'id',
+            'nik',
+            'name',
+            'station',
+            'division_id',
+            'position_id',
+            'job_title',
+            'contract_type',
+            'status',
+            'join_date',
+            'resign_date',
+            'resign_reason',
+        ]);
+
+        // Build station => KORHUB lookup once
+        $stationToKorhub = [];
+        $korhubMap = CbmStation::korhubStationMap();
+        foreach (RoleHelper::KORHUB_STATIONS as $khKey => $defaultCodes) {
+            if ($khKey === RoleHelper::KORHUB_PAINTING) {
+                continue;
+            }
+            $codes = $korhubMap[$khKey] ?? $defaultCodes;
+            foreach ($codes as $rawCode) {
+                $c = strtoupper(trim((string) $rawCode));
+                if ($c !== '' && ! isset($stationToKorhub[$c])) {
+                    $stationToKorhub[$c] = $khKey;
+                }
+            }
+        }
+
+        $teamUpper = ($teamLimit !== null && trim($teamLimit) !== '') ? strtoupper(trim($teamLimit)) : null;
+        $today = today();
+        $currentMonthYm = $today->format('Y-m');
+        $currentMonthLabel = $today->locale('id')->translatedFormat('F Y');
+        $currentYear = $today->format('Y');
+        $selectedMonthYm = $this->clampResignMonth($this->resignMonth);
+        $this->resignMonth = $selectedMonthYm;
+        $selectedMonthLabel = Carbon::createFromFormat('Y-m-d', $selectedMonthYm.'-01')
+            ->locale('id')
+            ->translatedFormat('F Y');
+
+        $allItems = [];
+        $pkwttCount = 0;
+        $pkwtCount = 0;
+        $currentMonthCount = 0;
+        $selectedMonthCount = 0;
+        $currentYearCount = 0;
+        $byMonthMap = [];
+        $byStationMap = [];
+        $byDivisionMap = [];
+        $peakCandidates = [];
+
+        foreach ($rows as $emp) {
+            $divName = trim((string) ($emp->division?->name ?? ''));
+            $posName = trim((string) ($emp->position?->name ?: ($emp->job_title ?? '')));
+
+            if ($teamUpper !== null) {
+                $canonicalTeam = Employee::canonicalTeamFor($divName !== '' ? $divName : null, $posName !== '' ? $posName : null);
+                if (strtoupper(trim((string) $canonicalTeam)) !== $teamUpper) {
+                    continue;
+                }
+            }
+
+            $sta = strtoupper(trim((string) ($emp->station ?? '')));
+            if ($sta === '') {
+                $sta = '-';
+            }
+            $korhub = $sta !== '-' ? ($stationToKorhub[$sta] ?? '-') : '-';
+            $contractType = strtoupper(trim((string) ($emp->contract_type ?? '')));
+            if ($contractType === 'PKWTT') {
+                $pkwttCount++;
+            } else {
+                $pkwtCount++;
+                if ($contractType === '') {
+                    $contractType = '-';
+                }
+            }
+
+            $resignDate = $emp->resign_date;
+            $joinDate = $emp->join_date;
+            if ($resignDate !== null) {
+                $resignDateStr = $resignDate->toDateString();
+                $resignDateLabel = $resignDate->locale('id')->translatedFormat('d M Y');
+                $resignMonth = $resignDate->format('Y-m');
+                $resignMonthLabel = $resignDate->locale('id')->translatedFormat('M Y');
+
+                $diffDays = (int) $resignDate->copy()->startOfDay()->diffInDays($today, false);
+                $relativeLabel = match (true) {
+                    $diffDays === 0 => 'Hari Ini',
+                    $diffDays === 1 => 'Kemarin',
+                    $diffDays > 1 => $diffDays.' hari lalu',
+                    default => '',
+                };
+
+                if ($resignMonth === $currentMonthYm) {
+                    $currentMonthCount++;
+                }
+                if ($resignMonth === $selectedMonthYm) {
+                    $selectedMonthCount++;
+                }
+                if ($resignDate->format('Y') === $currentYear) {
+                    $currentYearCount++;
+                    $peakCandidates[$resignMonth] = ($peakCandidates[$resignMonth] ?? 0) + 1;
+                }
+            } else {
+                $resignDateStr = '';
+                $resignDateLabel = 'Belum diisi';
+                $resignMonth = 'unknown';
+                $resignMonthLabel = 'Tanpa Tanggal';
+                $relativeLabel = '';
+            }
+
+            $tenureLabel = $this->formatTenureLabel($joinDate, $resignDate);
+
+            if (! isset($byMonthMap[$resignMonth])) {
+                $byMonthMap[$resignMonth] = [
+                    'ym' => $resignMonth,
+                    'label' => $resignMonthLabel,
+                    'count' => 0,
+                ];
+            }
+            $byMonthMap[$resignMonth]['count']++;
+
+            if (! isset($byStationMap[$sta])) {
+                $byStationMap[$sta] = [
+                    'code' => $sta,
+                    'korhub' => $korhub,
+                    'count' => 0,
+                ];
+            }
+            $byStationMap[$sta]['count']++;
+
+            $divKey = $divName !== '' ? $divName : 'Tanpa Divisi';
+            $byDivisionMap[$divKey] = ($byDivisionMap[$divKey] ?? 0) + 1;
+
+            $allItems[] = [
+                'nik' => strtoupper(trim((string) $emp->nik)),
+                'name' => trim((string) $emp->name),
+                'station' => $sta,
+                'korhub' => $korhub,
+                'division' => $divName !== '' ? $divName : '-',
+                'position' => $posName !== '' ? $posName : '-',
+                'contract_type' => $contractType,
+                'join_date' => $joinDate?->toDateString() ?? '',
+                'resign_date' => $resignDateStr,
+                'resign_date_label' => $resignDateLabel,
+                'resign_month' => $resignMonth,
+                'resign_month_label' => $resignMonthLabel,
+                'relative_label' => $relativeLabel,
+                'tenure_label' => $tenureLabel,
+                'reason' => trim((string) ($emp->resign_reason ?? '')),
+            ];
+        }
+
+        usort($allItems, static function (array $a, array $b): int {
+            $da = $a['resign_date'] !== '' ? $a['resign_date'] : '0000-00-00';
+            $db = $b['resign_date'] !== '' ? $b['resign_date'] : '0000-00-00';
+            if ($da !== $db) {
+                return strcmp($db, $da);
+            }
+
+            return strcmp($a['name'], $b['name']);
+        });
+
+        // Sort monthly timeline descending, keeping 'unknown' at the end
+        $byMonth = array_values($byMonthMap);
+        usort($byMonth, static function (array $a, array $b): int {
+            if ($a['ym'] === 'unknown') {
+                return 1;
+            }
+            if ($b['ym'] === 'unknown') {
+                return -1;
+            }
+
+            return strcmp($b['ym'], $a['ym']);
+        });
+
+        $byStation = array_values($byStationMap);
+        usort($byStation, static fn (array $a, array $b): int => [$b['count'], $a['code']] <=> [$a['count'], $b['code']]);
+
+        $byDivision = [];
+        foreach ($byDivisionMap as $dName => $dCount) {
+            $byDivision[] = ['name' => $dName, 'count' => $dCount];
+        }
+        usort($byDivision, static fn (array $a, array $b): int => [$b['count'], $a['name']] <=> [$a['count'], $b['name']]);
+
+        $latestDated = null;
+        foreach ($allItems as $it) {
+            if ($it['resign_date'] !== '') {
+                $latestDated = $it;
+                break;
+            }
+        }
+
+        $peakSource = $peakCandidates;
+        if ($peakSource === []) {
+            foreach ($byMonth as $mRow) {
+                if ($mRow['ym'] !== 'unknown') {
+                    $peakSource[$mRow['ym']] = $mRow['count'];
+                }
+            }
+        }
+        $peakMonthLabel = '-';
+        if ($peakSource !== []) {
+            arsort($peakSource);
+            $peakYm = (string) array_key_first($peakSource);
+            $peakCnt = $peakSource[$peakYm];
+            $peakMonthLabel = ($byMonthMap[$peakYm]['label'] ?? $peakYm).' ('.$peakCnt.')';
+        }
+
+        $period = in_array($this->resignPeriod, ['all', 'month', 'year'], true) ? $this->resignPeriod : 'all';
+        $filteredItems = array_values(array_filter($allItems, static function (array $it) use ($period, $selectedMonthYm, $currentYear): bool {
+            return match ($period) {
+                'month' => $it['resign_month'] === $selectedMonthYm,
+                'year' => $it['resign_date'] !== '' && substr($it['resign_date'], 0, 4) === $currentYear,
+                default => true,
+            };
+        }));
+
+        return [
+            'total_all' => count($allItems),
+            'pkwtt_count' => $pkwttCount,
+            'pkwt_count' => $pkwtCount,
+            'current_month_ym' => $currentMonthYm,
+            'current_month_label' => $currentMonthLabel,
+            'current_month_count' => $currentMonthCount,
+            'selected_month_ym' => $selectedMonthYm,
+            'selected_month_label' => $selectedMonthLabel,
+            'selected_month_count' => $selectedMonthCount,
+            'current_year' => $currentYear,
+            'current_year_count' => $currentYearCount,
+            'latest_resign_label' => $latestDated['resign_date_label'] ?? '-',
+            'latest_resign_name' => $latestDated['name'] ?? '',
+            'peak_month_label' => $peakMonthLabel,
+            'by_month' => $byMonth,
+            'by_station' => $byStation,
+            'by_division' => $byDivision,
+            'filtered_items' => $filteredItems,
+            'preview_items' => array_slice($filteredItems, 0, 5),
+            'all_items' => $allItems,
+        ];
+    }
+
+    private function formatTenureLabel(?Carbon $joinDate, ?Carbon $resignDate): string
+    {
+        if (! $joinDate || ! $resignDate || $resignDate->lt($joinDate)) {
+            return '-';
+        }
+
+        $diff = $joinDate->diff($resignDate);
+        $years = (int) $diff->y;
+        $months = (int) $diff->m;
+
+        if ($years > 0 && $months > 0) {
+            return "{$years} thn {$months} bln";
+        }
+        if ($years > 0) {
+            return "{$years} thn";
+        }
+        if ($months > 0) {
+            return "{$months} bln";
+        }
+
+        return '< 1 bln';
     }
 
     /**

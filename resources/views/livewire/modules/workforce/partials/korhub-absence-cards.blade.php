@@ -107,11 +107,16 @@
                     type="button"
                     wire:key="kh-card-{{ $kh['key'] }}"
                     wire:click="openKorhubAbsenceModal('{{ $kh['key'] }}')"
-                    class="wf-kh-card {{ $hasAbs ? 'is-has-absent' : 'is-clear' }}"
+                    class="wf-kh-card"
                     aria-label="Lihat detail ketidakhadiran {{ $kh['key'] }}"
                 >
                     <div class="wf-kh-card-top">
-                        <span class="wf-kh-card-name">{{ $kh['key'] }}</span>
+                        <div class="wf-kh-card-heading">
+                            <span class="wf-kh-card-name">{{ $kh['key'] }}</span>
+                            <span class="wf-kh-card-pic {{ ($kh['pic_name'] ?? '') === '' ? 'is-empty' : '' }}" title="{{ ($kh['pic_name'] ?? '') !== '' ? $kh['pic_name'] : 'PIC Korhub belum ditentukan' }}">
+                                {{ ($kh['pic_name'] ?? '') !== '' ? $kh['pic_name'] : 'Belum ditentukan' }}
+                            </span>
+                        </div>
                         <span class="wf-badge {{ $hasAbs ? 'wf-badge-danger' : 'wf-badge-approved' }}">
                             {{ $hasAbs ? $kh['absent_count'].' Tidak Masuk' : 'Hadir Penuh' }}
                         </span>
@@ -192,6 +197,9 @@
                             Detail Ketidakhadiran — {{ $selKh['key'] }}
                         </h3>
                         <div class="mod-subtitle" style="margin-top:.18rem;">
+                            @if(($selKh['pic_name'] ?? '') !== '')
+                                <strong>{{ $selKh['pic_name'] }}</strong> &middot;
+                            @endif
                             {{ $khRecap['date_label'] ?? $korhubAbsenceDate }} &middot; STA: {{ implode(', ', $selKh['station_codes'] ?? []) }}
                         </div>
                         @if(count($khList) > 1)

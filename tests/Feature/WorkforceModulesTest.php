@@ -462,6 +462,11 @@ class WorkforceModulesTest extends TestCase
 
         $yesterday = now()->subDay()->toDateString();
 
+        $kh1Pic = User::factory()->create(['name' => 'Hendra Korhub Satu', 'is_default_password' => false, 'status' => 'active']);
+        $kh1Pic->assignRole(RoleHelper::KORHUB_1);
+        $kh2Pic = User::factory()->create(['name' => 'Rudi Korhub Dua', 'is_default_password' => false, 'status' => 'active']);
+        $kh2Pic->assignRole(RoleHelper::KORHUB_2);
+
         // KORHUB 1 (CGK): Cuti via RosterEntry
         Employee::firstOrCreate(['nik' => 'KH1-C1'], ['name' => 'Raka Cuti CGK', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
         RosterEntry::create([
@@ -573,7 +578,9 @@ class WorkforceModulesTest extends TestCase
             ->call('setKorhubAbsenceDate', $yesterday)
             ->assertOk()
             ->assertSee('KORHUB 1')
+            ->assertSee('Hendra Korhub Satu')
             ->assertSee('KORHUB 2')
+            ->assertSee('Rudi Korhub Dua')
             ->assertSee('KORHUB 3')
             ->assertSee('KORHUB 4')
             ->assertSee('KORHUB 5')
@@ -581,12 +588,16 @@ class WorkforceModulesTest extends TestCase
             ->assertSee('HLP')
             ->assertSee('KNO')
             ->assertSee('3 Tidak Masuk')
+            ->assertDontSee('wf-kh-card is-has-absent', false)
+            ->assertDontSee('wf-kh-card.is-has-absent', false)
+            ->assertDontSee('border-top:3px solid', false)
             ->assertDontSee('Dewi Off Regular')
             ->assertDontSee('Sinta Resign');
 
         $component->call('openKorhubAbsenceModal', 'KORHUB 1')
             ->assertSet('selectedKorhub', 'KORHUB 1')
             ->assertSee('Detail Ketidakhadiran — KORHUB 1')
+            ->assertSee('Hendra Korhub Satu')
             ->assertSee('Raka Cuti CGK')
             ->assertSee('Cuti tahunan keluarga')
             ->assertSee('Nadia Asesmen CGK')

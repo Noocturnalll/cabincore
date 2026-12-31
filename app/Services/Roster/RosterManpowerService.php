@@ -14,6 +14,9 @@ use App\Models\RosterDiscrepancy;
 use App\Models\RosterEntry;
 use App\Models\RosterScheduleRequest;
 use App\Models\ShiftCode;
+use App\Models\ToolPicAssignment;
+use App\Models\User;
+use App\Support\SchemaCache;
 use Carbon\Carbon;
 use Carbon\CarbonPeriod;
 use Illuminate\Support\Collection;
@@ -3949,6 +3952,7 @@ class RosterManpowerService
         }
 
         $korhubs = [];
+        $korhubPicNames = $this->resolveKorhubPicNames(array_keys($korhubDefs));
         $nationalByCategory = $emptyCategories;
         $totalAbsentAll = 0;
         $totalWorkingAll = 0;
@@ -4018,9 +4022,12 @@ class RosterManpowerService
             $totalStationsAll += count($codes);
 
             $korhubLabel = ucfirst(strtolower($khKey));
+            $picList = $korhubPicNames[$khKey] ?? [];
             $korhubs[] = [
                 'key' => $khKey,
                 'label' => $korhubLabel,
+                'pic_names' => $picList,
+                'pic_name' => implode(', ', $picList),
                 'station_codes' => $codes,
                 'stations' => $stationsPayload,
                 'total_stations' => count($codes),
@@ -4055,5 +4062,103 @@ class RosterManpowerService
             ],
             'korhubs' => $korhubs,
         ];
+    }
+
+    /**
+     * Resolve display names for Korhub 1–5 PICs from active Spatie role holders,
+     * falling back to cbm_stations.pic_user_id and non-Super-Admin tool_pic_assignments.
+     *
+     * @param  array<int, string>  $korhubKeys
+     * @return array<string, array<int, string>>
+     */
+    private function resolveKorhubPicNames(array $korhubKeys): array
+    {
+        $result = array_fill_keys($korhubKeys, []);
+        if ($korhubKeys === []) {
+            return $result;
+        }
+
+        // Priority 1: Active users holding the exact KORHUB role
+        $roleUsers = User::query()
+            ->with('roles:id,name')
+            ->where(static function ($q): void {
+                $q->whereNull('status')
+                    ->orWhereRaw("LOWER(TRIM(status)) <> 'inactive'");
+            })
+            ->whereHas('roles', static function ($q) use ($korhubKeys): void {
+                $q->whereIn('name', $korhubKeys);
+            })
+            ->orderBy('name')
+            ->get(['id', 'name']);
+
+        foreach ($roleUsers as $user) {
+            $name = trim((string) $user->name);
+            if ($name === '') {
+                continue;
+            }
+            foreach ($user->roles as $role) {
+                $roleName = (string) $role->name;
+                if (array_key_exists($roleName, $result) && ! in_array($name, $result[$roleName], true)) {
+                    $result[$roleName][] = $name;
+                }
+            }
+        }
+
+        // Priority 2: Fallback to active cbm_stations.pic_user_id
+        $missingKeys = array_keys(array_filter($result, static fn (array $names): bool => $names === []));
+        if (
+            $missingKeys !== []
+            && SchemaCache::hasTable('cbm_stations')
+            && SchemaCache::hasColumn('cbm_stations', 'pic_user_id')
+            && SchemaCache::hasColumn('cbm_stations', 'korhub')
+        ) {
+            $stationPics = CbmStation::query()
+                ->with('picUser:id,name,status')
+                ->where('status', 'Aktif')
+                ->whereIn('korhub', $missingKeys)
+                ->whereNotNull('pic_user_id')
+                ->get(['korhub', 'pic_user_id']);
+
+            foreach ($stationPics as $stationRow) {
+                $picUser = $stationRow->picUser;
+                if (! $picUser || strtolower(trim((string) ($picUser->status ?? ''))) === 'inactive') {
+                    continue;
+                }
+                $name = trim((string) $picUser->name);
+                $khKey = (string) $stationRow->korhub;
+                if ($name !== '' && array_key_exists($khKey, $result) && ! in_array($name, $result[$khKey], true)) {
+                    $result[$khKey][] = $name;
+                }
+            }
+        }
+
+        // Priority 3: Fallback to non-Super-Admin tool_pic_assignments with ROLE_KORHUB
+        $missingKeys = array_keys(array_filter($result, static fn (array $names): bool => $names === []));
+        if ($missingKeys !== [] && SchemaCache::hasTable('tool_pic_assignments')) {
+            $toolPics = ToolPicAssignment::query()
+                ->with(['user' => static function ($q): void {
+                    $q->select(['id', 'name', 'status'])->with('roles:id,name');
+                }])
+                ->where('role_type', ToolPicAssignment::ROLE_KORHUB)
+                ->whereIn('hub_name', $missingKeys)
+                ->get(['hub_name', 'user_id']);
+
+            foreach ($toolPics as $assign) {
+                $user = $assign->user;
+                if (! $user || strtolower(trim((string) ($user->status ?? ''))) === 'inactive') {
+                    continue;
+                }
+                if ($user->roles->contains(static fn ($r): bool => $r->name === RoleHelper::SUPER_ADMIN)) {
+                    continue;
+                }
+                $name = trim((string) $user->name);
+                $khKey = (string) $assign->hub_name;
+                if ($name !== '' && array_key_exists($khKey, $result) && ! in_array($name, $result[$khKey], true)) {
+                    $result[$khKey][] = $name;
+                }
+            }
+        }
+
+        return $result;
     }
 }

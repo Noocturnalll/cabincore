@@ -182,19 +182,32 @@
         border-radius:.95rem;
         border:1px solid var(--cbm-card-border);
         background:var(--cbm-card-bg);
+        box-shadow:none;
         color:var(--cbm-text);
         text-align:left;
         font-family:inherit;
         cursor:pointer;
-        transition:transform .16s cubic-bezier(.16,1,.3,1), border-color .16s ease, box-shadow .16s ease;
+        will-change:transform;
+        transition:transform .2s cubic-bezier(.16,1,.3,1), border-color .2s ease, box-shadow .22s ease, background-color .2s ease;
     }
-    .wf-kh-card:hover { transform:translateY(-2px); border-color:var(--cbm-blue); box-shadow:var(--cbm-card-shadow); }
+    .wf-kh-card:hover {
+        transform:translateY(-5px) scale(1.015);
+        border-color:var(--cbm-blue);
+        background:var(--cbm-card-bg-elevated, #252943);
+        box-shadow:0 16px 32px -10px rgba(0,0,0,.55), 0 0 0 1px var(--cbm-blue-glow);
+    }
+    .cbm-light .wf-kh-card:hover {
+        background:var(--cbm-card-bg);
+        border-color:var(--cbm-blue);
+        box-shadow:0 16px 30px -10px rgba(37,41,67,.22), 0 4px 12px -4px rgba(46,75,224,.16);
+    }
     .wf-kh-card:focus-visible { outline:2px solid var(--cbm-blue); outline-offset:2px; }
-    .wf-kh-card:active { transform:translateY(0) scale(.99); }
-    .wf-kh-card.is-has-absent { border-top:3px solid var(--cbm-status-danger); background:var(--cbm-card-bg); }
-    .wf-kh-card.is-clear { border-top:3px solid var(--cbm-status-success); background:var(--cbm-card-bg); }
-    .wf-kh-card-top { width:100%; display:flex; align-items:center; justify-content:space-between; gap:.45rem; }
-    .wf-kh-card-name { font-family:'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size:.95rem; font-weight:800; letter-spacing:-.015em; color:var(--cbm-text); }
+    .wf-kh-card:active { transform:translateY(-1px) scale(.995); }
+    .wf-kh-card-top { width:100%; display:flex; align-items:flex-start; justify-content:space-between; gap:.45rem; }
+    .wf-kh-card-heading { display:flex; flex-direction:column; gap:.14rem; min-width:0; }
+    .wf-kh-card-name { font-family:'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size:.95rem; font-weight:800; letter-spacing:-.015em; color:var(--cbm-text); line-height:1.2; }
+    .wf-kh-card-pic { font-size:.76rem; font-weight:700; color:var(--cbm-blue); line-height:1.25; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .wf-kh-card-pic.is-empty { color:var(--cbm-text-sub); font-weight:500; font-style:italic; }
     .wf-kh-card-meta { font-size:.76rem; color:var(--cbm-text-muted); line-height:1.4; }
     .wf-kh-sta-wrap { display:flex; flex-wrap:wrap; gap:.3rem; }
     .wf-kh-sta-pill {

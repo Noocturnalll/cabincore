@@ -63,6 +63,8 @@ class Index extends Component
     /** @var array<int, string> */
     public array $work_allowed_stations = [];
 
+    public bool $attendance_all_shifts = false;
+
     public $supervisor_id = null;
 
     public $role;
@@ -316,6 +318,7 @@ class Index extends Component
         $this->allowed_stations = StationScopeService::normalizeStations($user->allowed_stations ?? null);
         $this->work_sta_scope_mode = (string) ($user->work_sta_scope_mode ?? '');
         $this->work_allowed_stations = StationScopeService::normalizeStations($user->work_allowed_stations ?? null);
+        $this->attendance_all_shifts = (bool) ($user->attendance_all_shifts ?? false);
         $this->supervisor_id = $user->supervisor_id;
         $this->status = $user->status;
         $this->selectedRoles = $user->roles->pluck('name')->values()->all();
@@ -345,6 +348,7 @@ class Index extends Component
             'work_sta_scope_mode' => ['nullable', 'string', Rule::in(StationScopeService::WORK_MODES)],
             'work_allowed_stations' => ['array', Rule::requiredIf(fn (): bool => $this->work_sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS)],
             'work_allowed_stations.*' => ['string', Rule::in(CbmStation::masterStationCodes())],
+            'attendance_all_shifts' => ['boolean'],
             'supervisor_id' => ['nullable', 'integer', 'exists:users,id'],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
             'selectedRoles' => ['required', 'array', 'min:1'],
@@ -355,7 +359,7 @@ class Index extends Component
 
     protected function validationAttributes(): array
     {
-        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'aiec_aoc' => 'AOC AIEC CGK', 'korhub' => 'wilayah korhub', 'sta_scope_mode' => 'override scope lihat station', 'allowed_stations' => 'daftar station lihat', 'work_sta_scope_mode' => 'override scope pengerjaan station', 'work_allowed_stations' => 'daftar station pengerjaan', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
+        return ['nik' => 'ID', 'name' => 'nama', 'position_id' => 'jabatan', 'division_id' => 'divisi', 'station' => 'station', 'aiec_aoc' => 'AOC AIEC CGK', 'korhub' => 'wilayah korhub', 'sta_scope_mode' => 'override scope lihat station', 'allowed_stations' => 'daftar station lihat', 'work_sta_scope_mode' => 'override scope pengerjaan station', 'work_allowed_stations' => 'daftar station pengerjaan', 'attendance_all_shifts' => 'akses semua shift daily attendance', 'supervisor_id' => 'atasan langsung', 'selectedRoles' => 'role'];
     }
 
     private function normalise(): void
@@ -394,7 +398,7 @@ class Index extends Component
         $this->normalise();
         $this->validate();
 
-        $user = User::create([
+        $createPayload = [
             'nik' => $this->nik,
             'name' => $this->name,
             'email' => $this->email,
@@ -411,7 +415,11 @@ class Index extends Component
             'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
             'is_default_password' => true,
-        ]);
+        ];
+        if (Schema::hasColumn('users', 'attendance_all_shifts')) {
+            $createPayload['attendance_all_shifts'] = $this->attendance_all_shifts;
+        }
+        $user = User::create($createPayload);
         $user->syncRoles($this->selectedRoles);
         StationScopeService::flushCache();
         DashboardScope::flushCache();
@@ -454,8 +462,9 @@ class Index extends Component
         $oldAllowedStations = StationScopeService::normalizeStations($user->allowed_stations ?? null);
         $oldWorkScopeMode = (string) ($user->work_sta_scope_mode ?? '');
         $oldWorkAllowedStations = StationScopeService::normalizeStations($user->work_allowed_stations ?? null);
+        $oldAttendanceAllShifts = (bool) ($user->attendance_all_shifts ?? false);
 
-        $user->update([
+        $updatePayload = [
             'nik' => $this->nik,
             'name' => $this->name,
             'email' => $this->email,
@@ -470,7 +479,11 @@ class Index extends Component
             'work_allowed_stations' => $this->work_sta_scope_mode === StationScopeService::MODE_CUSTOM_STAS ? $this->work_allowed_stations : null,
             'supervisor_id' => $this->supervisor_id,
             'status' => $this->status,
-        ]);
+        ];
+        if (Schema::hasColumn('users', 'attendance_all_shifts')) {
+            $updatePayload['attendance_all_shifts'] = $this->attendance_all_shifts;
+        }
+        $user->update($updatePayload);
         $before = $user->getRoleNames()->implode(', ');
         $user->syncRoles($this->selectedRoles);
         $after = implode(', ', $this->selectedRoles);
@@ -488,6 +501,10 @@ class Index extends Component
             $scopeInfo = StationScopeService::describeUserEffectiveScope($user->fresh('roles'));
             $newScopeLabel = $scopeInfo['label'].($scopeInfo['work_label'] ? ' | '.$scopeInfo['work_label'] : '');
             AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah scope station user', 'description' => "{$user->nik} ({$user->name}): {$newScopeLabel}", 'ip_address' => request()->ip()]);
+        }
+        if ($oldAttendanceAllShifts !== $this->attendance_all_shifts) {
+            $shiftAccessLabel = $this->attendance_all_shifts ? 'Semua Shift (Aktif)' : 'Sesuai Shift Roster';
+            AuditLog::create(['user_id' => auth()->id(), 'action' => 'Ubah akses shift absensi', 'description' => "{$user->nik} ({$user->name}): {$shiftAccessLabel}", 'ip_address' => request()->ip()]);
         }
 
         if ($this->status === 'inactive') {
@@ -572,6 +589,7 @@ class Index extends Component
         $this->allowed_stations = [];
         $this->work_sta_scope_mode = '';
         $this->work_allowed_stations = [];
+        $this->attendance_all_shifts = false;
         $this->supervisor_id = null;
         $this->role = '';
         $this->selectedRoles = [];

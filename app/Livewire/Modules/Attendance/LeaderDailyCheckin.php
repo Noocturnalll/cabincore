@@ -392,7 +392,7 @@ class LeaderDailyCheckin extends Component
      */
     public static function resolveLeaderShiftScope(?User $user, string $dateStr): array
     {
-        if (! $user || ! RoleHelper::isSingleStationLeader($user)) {
+        if (! $user || ! RoleHelper::isSingleStationLeader($user) || (bool) ($user->attendance_all_shifts ?? false)) {
             return [
                 'scoped' => false,
                 'status' => 'unrestricted',

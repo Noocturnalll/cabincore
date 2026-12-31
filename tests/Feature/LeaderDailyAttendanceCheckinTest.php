@@ -1014,4 +1014,89 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
             ->call('setAttendance', $dcePagi->id, 'H')
             ->assertForbidden();
     }
+
+    public function test_sole_or_multi_station_leader_with_all_shifts_flag_can_manage_both_shifts_across_assigned_stations(): void
+    {
+        // 1. MDC + AMQ AIEC Leader (scheduled Morning P33, covers MDC & AMQ both shifts)
+        $leaderMdcAmq = $this->makeUser(RoleHelper::LEADER_AIEC, 'MDC', 'LDR_MDC_AMQ');
+        $leaderMdcAmq->update([
+            'sta_scope_mode' => \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS,
+            'allowed_stations' => ['MDC', 'AMQ'],
+            'work_sta_scope_mode' => \App\Services\Auth\StationScopeService::MODE_CUSTOM_STAS,
+            'work_allowed_stations' => ['MDC', 'AMQ'],
+            'attendance_all_shifts' => true,
+        ]);
+        $this->seedRosterPerson('LDR_MDC_AMQ', 'Leader MDC AMQ', 'MDC', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+
+        $mdcPagi = $this->seedRosterPerson('MDC_P1', 'AIEC MDC Pagi', 'MDC', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        $mdcMalam = $this->seedRosterPerson('MDC_M1', 'AIEC MDC Malam', 'MDC', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+        $amqPagi = $this->seedRosterPerson('AMQ_P1', 'AIEC AMQ Pagi', 'AMQ', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        $amqMalam = $this->seedRosterPerson('AMQ_M1', 'AIEC AMQ Malam', 'AMQ', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+        $cgkAiec = $this->seedRosterPerson('CGK_A1', 'AIEC CGK Luar', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        $mdcCbm = $this->seedRosterPerson('MDC_C1', 'CBM MDC Luar', 'MDC', 'CBM', $this->divCabin, 'PAGI', 'P40');
+
+        $this->assertFalse(LeaderDailyCheckin::canViewStationStatusOverview($leaderMdcAmq));
+
+        Livewire::actingAs($leaderMdcAmq)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('AIEC MDC Pagi')
+            ->assertSee('AIEC MDC Malam')
+            ->assertSee('AIEC AMQ Pagi')
+            ->assertSee('AIEC AMQ Malam')
+            ->assertDontSee('AIEC CGK Luar')
+            ->assertDontSee('CBM MDC Luar')
+            ->call('setAttendance', $mdcPagi->id, 'H')
+            ->call('setAttendance', $mdcMalam->id, 'H')
+            ->call('setAttendance', $amqPagi->id, 'H')
+            ->call('setAttendance', $amqMalam->id, 'H');
+
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'MDC_P1', 'status_code' => 'H']);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'MDC_M1', 'status_code' => 'H']);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'AMQ_P1', 'status_code' => 'H']);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'AMQ_M1', 'status_code' => 'H']);
+
+        Livewire::actingAs($leaderMdcAmq)->test(LeaderDailyCheckin::class)->call('setAttendance', $cgkAiec->id, 'H')->assertForbidden();
+        Livewire::actingAs($leaderMdcAmq)->test(LeaderDailyCheckin::class)->call('setAttendance', $mdcCbm->id, 'H')->assertForbidden();
+
+        // 2. BTH Sole Leader (scheduled OFF, still manages both shifts at BTH)
+        $leaderBth = $this->makeUser(RoleHelper::LEADER_AIEC, 'BTH', 'LDR_BTH');
+        $leaderBth->update([
+            'attendance_all_shifts' => true,
+        ]);
+        $this->seedRosterPerson('LDR_BTH', 'Leader BTH', 'BTH', 'AIEC', $this->divAiec, null, 'OFF');
+
+        $bthPagi = $this->seedRosterPerson('BTH_P1', 'AIEC BTH Pagi', 'BTH', 'AIEC', $this->divAiec, 'PAGI', 'P33');
+        $bthMalam = $this->seedRosterPerson('BTH_M1', 'AIEC BTH Malam', 'BTH', 'AIEC', $this->divAiec, 'MALAM', 'M11');
+
+        Livewire::actingAs($leaderBth)
+            ->test(LeaderDailyCheckin::class)
+            ->assertSee('AIEC BTH Pagi')
+            ->assertSee('AIEC BTH Malam')
+            ->call('setAttendance', $bthPagi->id, 'H')
+            ->call('setAttendance', $bthMalam->id, 'H');
+
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'BTH_P1', 'status_code' => 'H']);
+        $this->assertDatabaseHas('attendance_records', ['employee_nik' => 'BTH_M1', 'status_code' => 'H']);
+
+        // 3. Super Admin toggles attendance_all_shifts via User Management
+        \App\Models\Airport::firstOrCreate(['kode' => 'SUB'], ['nama' => 'Juanda', 'kota' => 'Surabaya', 'status' => 'Aktif']);
+        CbmStation::firstOrCreate(['station_code' => 'SUB'], ['station_name' => 'Juanda', 'status' => 'Aktif']);
+        $superAdmin = $this->makeUser(RoleHelper::SUPER_ADMIN, null, 'SA_TEST_SHIFT');
+        $leaderDefault = $this->makeUser(RoleHelper::LEADER_AIEC, 'SUB', 'LDR_SUB_DEF');
+        $pos = \App\Models\Position::firstOrCreate(['name' => 'Leader'], ['status' => 'Aktif']);
+        $leaderDefault->update(['position_id' => $pos->id]);
+
+        Livewire::actingAs($superAdmin)
+            ->test(\App\Livewire\Users\Index::class)
+            ->call('edit', $leaderDefault->id)
+            ->assertSet('attendance_all_shifts', false)
+            ->set('attendance_all_shifts', true)
+            ->call('update')
+            ->assertHasNoErrors();
+
+        $this->assertTrue((bool) $leaderDefault->fresh()->attendance_all_shifts);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'Ubah akses shift absensi',
+        ]);
+    }
 }

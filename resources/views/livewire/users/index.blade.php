@@ -104,6 +104,11 @@
                                             @endif
                                         </span>
                                     @endif
+                                    @if((bool) ($user->attendance_all_shifts ?? false))
+                                        <span title="Leader dapat menginput absensi semua shift (termasuk saat jadwal OFF)" style="display:inline-flex;align-items:center;gap:.25rem;padding:.1rem .42rem;border-radius:999px;font-size:.64rem;font-weight:700;background:var(--cbm-status-info-bg);color:var(--cbm-status-info-text);border:1px solid var(--cbm-card-border);">
+                                            Semua Shift Absensi
+                                        </span>
+                                    @endif
                                 </div>
                             </td>
                             <td>
@@ -304,6 +309,23 @@
                 </div>
                 <span class="mod-hint-inline">Khusus CGK untuk mengunci akses stok AIEC Leader dan Stoker ke JT, ID, atau IU. Kosongkan jika boleh akses ketiganya.</span>
                 @error('aiec_aoc') <span class="mod-field-error">{{ $message }}</span> @enderror
+            </div>
+            @endif
+            @php
+                $showAttendanceAllShifts = array_intersect($selectedRoles ?? [], \App\Helpers\RoleHelper::LEADER_ROLES) !== []
+                    || $attendance_all_shifts;
+            @endphp
+            @if($showAttendanceAllShifts)
+            <div class="cbm-form-group" style="grid-column:1/-1;">
+                <label class="cbm-form-label" for="u-att-all-shifts">Akses Semua Shift di Daily Attendance (Leader Tunggal / Multi-STA)</label>
+                <label style="display:flex;align-items:flex-start;gap:.55rem;padding:.65rem .8rem;border-radius:.75rem;cursor:pointer;background:var(--cbm-input-bg);border:1px solid var(--cbm-input-border);">
+                    <input id="u-att-all-shifts" type="checkbox" wire:model="attendance_all_shifts" style="accent-color:var(--cbm-blue);width:1rem;height:1rem;margin-top:.12rem;flex-shrink:0;">
+                    <span style="font-size:.82rem;font-weight:700;color:var(--cbm-text);line-height:1.4;">
+                        Izinkan input absensi Shift Pagi, Siang, &amp; Malam (termasuk saat jadwal OFF)
+                    </span>
+                </label>
+                <span class="mod-hint-inline">Aktifkan untuk leader tunggal (mis. BTH) atau leader yang pegang 2 STA &amp; 2 shift tetapi masuk pagi terus (mis. AIEC MDC &amp; AMQ) agar dapat menginput absensi Shift Pagi maupun Shift Malam (termasuk saat jadwal OFF).</span>
+                @error('attendance_all_shifts') <span class="mod-field-error">{{ $message }}</span> @enderror
             </div>
             @endif
             <div class="cbm-form-group" style="grid-column:1/-1;">

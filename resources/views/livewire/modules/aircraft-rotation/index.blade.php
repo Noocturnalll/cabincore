@@ -48,11 +48,12 @@
         .rot-item, .rot-act { touch-action: manipulation; }
         .rot-tl-strip { touch-action: pan-x pan-y; }
         .rot-mobile-pdf-card { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .75rem; padding: 1.5rem 1.25rem; text-align: center; background: var(--cbm-bg-subtle); }
-        .rot-live-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; width: 100%; min-width: 0; }
+        .rot-radar-toolbar { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: .6rem; padding: .85rem 1.25rem; }
+        .rot-live-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; width: 100%; min-width: 0; flex: 0 0 auto; }
         .rot-live-search-wrap { flex: 1 1 16rem; max-width: 24rem; min-width: 0; }
         .rot-live-btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
-        .rot-radar-zones { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: .65rem; width: 100%; min-width: 0; }
-        .rot-radar-shell { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(18.5rem, 1fr); gap: .9rem; padding: .25rem 1.25rem 1.25rem; min-width: 0; box-sizing: border-box; }
+        .rot-radar-zones { display: flex; align-items: center; gap: .35rem; flex-wrap: wrap; margin-top: 0; width: 100%; min-width: 0; }
+        .rot-radar-shell { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(18.5rem, 1fr); gap: .9rem; padding: .95rem 1.25rem 1.25rem; min-width: 0; box-sizing: border-box; }
         .rot-radar-map-card { position: relative; isolation: isolate; z-index: 1; border: 1px solid var(--cbm-card-border); border-radius: .9rem; overflow: hidden; background: var(--cbm-bg-subtle); min-height: 26rem; height: 460px; transition: height .2s ease; }
         .rot-radar-map-card.is-expanded { position: fixed; inset: .75rem; z-index: 1200; height: auto !important; min-height: 0 !important; border-radius: 1rem; box-shadow: 0 24px 64px rgba(0,0,0,.55); }
         .rot-radar-map-canvas { width: 100%; height: 100%; position: relative; z-index: 1; }
@@ -70,7 +71,7 @@
         .rot-radar-legend-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; margin-right: 3px; vertical-align: middle; }
         .rot-live-dot { width: 7px; height: 7px; border-radius: 999px; background: #10b981; display: inline-block; margin-right: 4px; animation: rotPulse 1.4s ease-in-out infinite; }
         @keyframes rotPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(.82); } }
-        .rot-radar-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .32rem; margin-top: .5rem; }
+        .rot-radar-filters { display: flex; align-items: center; flex-wrap: wrap; gap: .32rem; margin-top: 0; }
         .rot-radar-chip { border: 1px solid var(--cbm-card-border); background: var(--cbm-card-bg); color: var(--cbm-text-muted); border-radius: 999px; padding: .18rem .56rem; font-size: .68rem; font-weight: 700; cursor: pointer; font-family: inherit; transition: all .14s; white-space: nowrap; }
         .rot-radar-chip:hover { color: var(--cbm-text); border-color: var(--cbm-blue); }
         .rot-radar-chip.on { background: var(--cbm-blue, #3F5FE0); color: #fff; border-color: transparent; }
@@ -120,7 +121,8 @@
             .rot-radar-side { max-height: 26rem; }
         }
         @media (max-width: 768px) {
-            .rot-radar-shell { padding: .2rem .75rem 1rem; gap: .7rem; }
+            .rot-radar-toolbar { padding: .75rem; gap: .55rem; }
+            .rot-radar-shell { padding: .75rem .75rem 1rem; gap: .7rem; }
             .rot-radar-map-card { height: 270px; min-height: 240px; }
             .rot-radar-zones { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: .25rem; }
             .rot-radar-zones .cbm-tab { flex: 0 0 auto; white-space: nowrap; }
@@ -257,8 +259,8 @@
             </div>
         </div>
 
-        <div class="mod-toolbar" style="padding-top:.2rem;flex-direction:column;align-items:stretch;">
-            <div class="mod-filters rot-live-toolbar">
+        <div class="mod-toolbar rot-radar-toolbar">
+            <div class="rot-live-toolbar">
                 <div class="mod-field mod-field-search rot-live-search-wrap">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/></svg>
                     <input wire:model="liveRadarQuery"

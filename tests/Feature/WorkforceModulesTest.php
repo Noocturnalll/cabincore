@@ -453,4 +453,235 @@ class WorkforceModulesTest extends TestCase
         $this->assertStringContainsString('x-teleport="body"', $popupHtml);
         $this->assertStringContainsString('Catatan lapangan panjang', $popupHtml);
     }
+
+    public function test_workforce_dashboard_renders_korhub_1_to_5_absence_cards_and_detail_modal_with_reasons_and_filters(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $this->seed(\Database\Seeders\CbmStationSeeder::class);
+        \App\Models\CbmStation::flushCache();
+
+        $yesterday = now()->subDay()->toDateString();
+
+        // KORHUB 1 (CGK): Cuti via RosterEntry
+        Employee::firstOrCreate(['nik' => 'KH1-C1'], ['name' => 'Raka Cuti CGK', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create([
+            'work_date' => $yesterday,
+            'station' => 'CGK',
+            'employee_id' => 'KH1-C1',
+            'employee_name' => 'Raka Cuti CGK',
+            'team' => 'CBM',
+            'shift_code' => 'C',
+            'shift' => null,
+            'notes' => 'Cuti tahunan keluarga',
+        ]);
+
+        // KORHUB 1 (CGK): Assessment via approved RosterScheduleRequest
+        Employee::firstOrCreate(['nik' => 'KH1-A1'], ['name' => 'Nadia Asesmen CGK', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterScheduleRequest::create([
+            'request_no' => 'ASM-202612-0001',
+            'module_type' => RosterScheduleRequest::MODULE_ASSESSMENT,
+            'target_code' => 'ASM',
+            'employee_nik' => 'KH1-A1',
+            'employee_name' => 'Nadia Asesmen CGK',
+            'station' => 'CGK',
+            'team' => 'CBM',
+            'start_date' => $yesterday,
+            'end_date' => $yesterday,
+            'title' => 'Authorization Exam',
+            'notes' => 'Batch Q4',
+            'status' => RosterScheduleRequest::STATUS_APPROVED,
+            'requested_by' => $fx['cod']->id,
+            'approved_by' => $fx['manager']->id,
+            'approved_at' => now()->subDay(),
+        ]);
+
+        // KORHUB 1 (HLP): Sakit via AttendanceRecord
+        Employee::firstOrCreate(['nik' => 'KH1-S1'], ['name' => 'Bima Sakit HLP', 'station' => 'HLP', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        AttendanceRecord::create([
+            'employee_nik' => 'KH1-S1',
+            'employee_name' => 'Bima Sakit HLP',
+            'station' => 'HLP',
+            'work_date' => $yesterday,
+            'status_code' => 'S',
+            'status_group' => 'sakit',
+            'source' => 'LEADER_CHECKIN',
+            'notes' => 'Demam tinggi',
+        ]);
+
+        // KORHUB 2 (KNO): SPD via approved RosterScheduleRequest
+        Employee::firstOrCreate(['nik' => 'KH2-SPD1'], ['name' => 'Fajar SPD KNO', 'station' => 'KNO', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterScheduleRequest::create([
+            'request_no' => 'SPD-202612-0001',
+            'module_type' => RosterScheduleRequest::MODULE_SPD,
+            'target_code' => 'SPD',
+            'employee_nik' => 'KH2-SPD1',
+            'employee_name' => 'Fajar SPD KNO',
+            'station' => 'KNO',
+            'team' => 'CBM',
+            'start_date' => $yesterday,
+            'end_date' => $yesterday,
+            'title' => 'Support Audit',
+            'location' => 'CGK',
+            'status' => RosterScheduleRequest::STATUS_APPROVED,
+            'requested_by' => $fx['cod']->id,
+            'approved_by' => $fx['manager']->id,
+            'approved_at' => now()->subDay(),
+        ]);
+
+        // KORHUB 3 (SUB): Regular OFF (must NOT be counted as absent) and Working staff
+        Employee::firstOrCreate(['nik' => 'KH3-OFF1'], ['name' => 'Dewi Off Regular', 'station' => 'SUB', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create([
+            'work_date' => $yesterday,
+            'station' => 'SUB',
+            'employee_id' => 'KH3-OFF1',
+            'employee_name' => 'Dewi Off Regular',
+            'team' => 'CBM',
+            'shift_code' => 'OFF',
+            'shift' => null,
+        ]);
+        Employee::firstOrCreate(['nik' => 'KH3-H1'], ['name' => 'Agus Hadir SUB', 'station' => 'SUB', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create([
+            'work_date' => $yesterday,
+            'station' => 'SUB',
+            'employee_id' => 'KH3-H1',
+            'employee_name' => 'Agus Hadir SUB',
+            'team' => 'CBM',
+            'shift_code' => 'P40',
+            'shift' => 'PAGI',
+        ]);
+
+        // Separated/resigned staff on CGK with C (must NOT appear)
+        Employee::firstOrCreate(['nik' => 'KH1-RES1'], [
+            'name' => 'Sinta Resign',
+            'station' => 'CGK',
+            'division_id' => $fx['division']->id,
+            'status' => 'Resign',
+            'resign_date' => now()->subDays(5)->toDateString(),
+        ]);
+        RosterEntry::create([
+            'work_date' => $yesterday,
+            'station' => 'CGK',
+            'employee_id' => 'KH1-RES1',
+            'employee_name' => 'Sinta Resign',
+            'team' => 'CBM',
+            'shift_code' => 'C',
+            'shift' => null,
+        ]);
+
+        $component = Livewire::actingAs($fx['manager'])
+            ->test(WorkforceDashboard::class)
+            ->call('setKorhubAbsenceDate', $yesterday)
+            ->assertOk()
+            ->assertSee('KORHUB 1')
+            ->assertSee('KORHUB 2')
+            ->assertSee('KORHUB 3')
+            ->assertSee('KORHUB 4')
+            ->assertSee('KORHUB 5')
+            ->assertSee('CGK')
+            ->assertSee('HLP')
+            ->assertSee('KNO')
+            ->assertSee('3 Tidak Masuk')
+            ->assertDontSee('Dewi Off Regular')
+            ->assertDontSee('Sinta Resign');
+
+        $component->call('openKorhubAbsenceModal', 'KORHUB 1')
+            ->assertSet('selectedKorhub', 'KORHUB 1')
+            ->assertSee('Detail Ketidakhadiran — KORHUB 1')
+            ->assertSee('Raka Cuti CGK')
+            ->assertSee('Cuti tahunan keluarga')
+            ->assertSee('Nadia Asesmen CGK')
+            ->assertSee('Authorization Exam')
+            ->assertSee('Bima Sakit HLP')
+            ->assertSee('Demam tinggi');
+
+        // Filter by STA HLP
+        $component->call('setKorhubModalStaFilter', 'HLP')
+            ->assertSet('korhubModalStaFilter', 'HLP')
+            ->assertSee('Bima Sakit HLP')
+            ->assertSee('Menampilkan <strong>1</strong> dari <strong>3</strong> staff tidak masuk', false);
+
+        // Reset STA filter, then filter by category Sakit
+        $component->call('setKorhubModalStaFilter', 'HLP')
+            ->call('setKorhubModalCategoryFilter', 'Sakit')
+            ->assertSet('korhubModalCategoryFilter', 'Sakit')
+            ->assertSee('Bima Sakit HLP')
+            ->assertSee('Menampilkan <strong>1</strong> dari <strong>3</strong> staff tidak masuk', false);
+
+        // Close modal
+        $component->call('closeKorhubAbsenceModal')
+            ->assertSet('selectedKorhub', '')
+            ->assertDontSee('Detail Ketidakhadiran — KORHUB 1');
+    }
+
+    public function test_korhub_absence_date_filter_allows_past_dates_but_blocks_future_dates(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $today = now()->toDateString();
+        $yesterday = now()->subDay()->toDateString();
+        $threeDaysAgo = now()->subDays(3)->toDateString();
+        $future = now()->addDays(5)->toDateString();
+
+        Livewire::actingAs($fx['manager'])
+            ->test(WorkforceDashboard::class)
+            ->call('setKorhubAbsenceYesterday')
+            ->assertSet('korhubAbsenceDate', $yesterday)
+            ->call('moveKorhubAbsenceDate', -2)
+            ->assertSet('korhubAbsenceDate', $threeDaysAgo)
+            ->call('setKorhubAbsenceToday')
+            ->assertSet('korhubAbsenceDate', $today)
+            ->call('moveKorhubAbsenceDate', 1)
+            ->assertSet('korhubAbsenceDate', $today)
+            ->set('korhubAbsenceDate', $future)
+            ->assertSet('korhubAbsenceDate', $today);
+    }
+
+    public function test_korhub_absence_cards_enforce_korhub_station_scope(): void
+    {
+        $fx = $this->seedWorkforceFixture();
+        $this->seed(\Database\Seeders\CbmStationSeeder::class);
+        \App\Models\CbmStation::flushCache();
+
+        $yesterday = now()->subDay()->toDateString();
+
+        Employee::firstOrCreate(['nik' => 'SC-KH1'], ['name' => 'Staff Korhub Satu', 'station' => 'CGK', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create([
+            'work_date' => $yesterday,
+            'station' => 'CGK',
+            'employee_id' => 'SC-KH1',
+            'employee_name' => 'Staff Korhub Satu',
+            'team' => 'CBM',
+            'shift_code' => 'C',
+            'shift' => null,
+        ]);
+
+        Employee::firstOrCreate(['nik' => 'SC-KH2'], ['name' => 'Staff Korhub Dua', 'station' => 'KNO', 'division_id' => $fx['division']->id, 'status' => 'Aktif']);
+        RosterEntry::create([
+            'work_date' => $yesterday,
+            'station' => 'KNO',
+            'employee_id' => 'SC-KH2',
+            'employee_name' => 'Staff Korhub Dua',
+            'team' => 'CBM',
+            'shift_code' => 'C',
+            'shift' => null,
+        ]);
+
+        $korhub1User = User::factory()->create([
+            'is_default_password' => false,
+            'status' => 'active',
+            'station' => 'CGK',
+        ]);
+        $korhub1User->assignRole(RoleHelper::KORHUB_1);
+
+        Livewire::actingAs($korhub1User)
+            ->test(WorkforceDashboard::class)
+            ->call('setKorhubAbsenceDate', $yesterday)
+            ->assertOk()
+            ->assertSee('KORHUB 1')
+            ->assertSee('Staff Korhub Satu')
+            ->assertDontSee('KORHUB 2')
+            ->assertDontSee('Staff Korhub Dua')
+            ->call('openKorhubAbsenceModal', 'KORHUB 2')
+            ->assertSet('selectedKorhub', '')
+            ->assertDontSee('Staff Korhub Dua');
+    }
 }

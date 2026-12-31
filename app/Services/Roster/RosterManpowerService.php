@@ -2,8 +2,10 @@
 
 namespace App\Services\Roster;
 
+use App\Helpers\RoleHelper;
 use App\Models\AircraftCleaning;
 use App\Models\AttendanceRecord;
+use App\Models\CbmStation;
 use App\Models\Employee;
 use App\Models\EmployeeTraining;
 use App\Models\NsrdiLog;
@@ -3524,6 +3526,534 @@ class RosterManpowerService
                 'total_absences' => $totalAbsences,
                 'full_attendance_days' => $fullAttendanceDays,
             ],
+        ];
+    }
+
+    /**
+     * Build per-Korhub (KORHUB 1–5) absence recap for a single date, merging Roster,
+     * Attendance Records, Verified Discrepancies, and Approved Schedule Requests (TR/SPD/ASM).
+     *
+     * @param  string|array<int, string>|null  $station
+     * @return array{
+     *     date: string,
+     *     date_label: string,
+     *     categories: array<int, string>,
+     *     summary: array{
+     *         total_absent: int,
+     *         total_working: int,
+     *         total_roster: int,
+     *         attendance_rate: float,
+     *         affected_stations: int,
+     *         total_stations: int,
+     *         by_category: array<string, int>
+     *     },
+     *     korhubs: array<int, array<string, mixed>>
+     * }
+     */
+    public function korhubAbsenceRecap(
+        string $date,
+        string|array|null $station = null,
+        ?string $team = null
+    ): array {
+        $targetDate = Carbon::parse($date)->toDateString();
+        $dateLabel = Carbon::parse($targetDate)->locale('id')->translatedFormat('l, d F Y');
+        $teamUpper = ($team !== null && trim($team) !== '') ? strtoupper(trim($team)) : null;
+
+        $displayCategories = ['Cuti', 'Sakit', 'Assessment', 'SPD', 'Training', 'Izin', 'Alpha'];
+        $emptyCategories = array_fill_keys($displayCategories, 0);
+        $categoryOrder = [
+            'Alpha' => 1,
+            'Sakit' => 2,
+            'Cuti' => 3,
+            'Izin' => 4,
+            'Assessment' => 5,
+            'SPD' => 6,
+            'Training' => 7,
+        ];
+
+        $targetKorhubKeys = [
+            RoleHelper::KORHUB_1,
+            RoleHelper::KORHUB_2,
+            RoleHelper::KORHUB_3,
+            RoleHelper::KORHUB_4,
+            RoleHelper::KORHUB_5,
+        ];
+
+        $korhubMap = CbmStation::korhubStationMap();
+        $allowedStations = $this->normalizeStationFilter($station);
+
+        $korhubDefs = [];
+        $allStations = [];
+        $stationToKorhub = [];
+
+        foreach ($targetKorhubKeys as $khKey) {
+            $rawCodes = $korhubMap[$khKey] ?? RoleHelper::KORHUB_STATIONS[$khKey] ?? [];
+            $codes = array_values(array_unique(array_filter(array_map(
+                static fn ($c): string => strtoupper(trim((string) $c)),
+                $rawCodes
+            ))));
+
+            if ($allowedStations !== null) {
+                $codes = array_values(array_intersect($codes, $allowedStations));
+            }
+
+            if ($codes === []) {
+                continue;
+            }
+
+            $korhubDefs[$khKey] = $codes;
+            foreach ($codes as $code) {
+                $allStations[$code] = $code;
+                $stationToKorhub[$code] = $khKey;
+            }
+        }
+
+        $flatStations = array_values($allStations);
+        if ($flatStations === []) {
+            return [
+                'date' => $targetDate,
+                'date_label' => $dateLabel,
+                'categories' => $displayCategories,
+                'summary' => [
+                    'total_absent' => 0,
+                    'total_working' => 0,
+                    'total_roster' => 0,
+                    'attendance_rate' => 0.0,
+                    'affected_stations' => 0,
+                    'total_stations' => 0,
+                    'by_category' => $emptyCategories,
+                ],
+                'korhubs' => [],
+            ];
+        }
+
+        $labels = $this->shiftLabels();
+        $workingByStation = [];
+        $absencesByNik = [];
+        $explicitPresentNiks = [];
+        $teamNikSet = [];
+        $allNiks = [];
+
+        // Source 1: roster_entries
+        $rosterRows = DB::table('roster_entries')
+            ->where(fn ($q) => $this->applySingleDate($q, 'work_date', $targetDate))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $flatStations))
+            ->when($teamUpper !== null, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamUpper]))
+            ->get(['station', 'employee_id', 'employee_name', 'team', 'shift', 'shift_code', 'notes']);
+
+        foreach ($rosterRows as $re) {
+            $nik = strtoupper(trim((string) $re->employee_id));
+            $sta = strtoupper(trim((string) ($re->station ?? '')));
+            if ($nik === '' || $sta === '' || ! isset($stationToKorhub[$sta])) {
+                continue;
+            }
+            $allNiks[$nik] = true;
+            if ($teamUpper !== null) {
+                $teamNikSet[$nik] = true;
+            }
+
+            $code = strtoupper(trim((string) ($re->shift_code ?? '')));
+            $cat = RosterEntry::categoryFor($re->shift, $re->shift_code, $labels[$code] ?? null);
+
+            if ($cat === RosterEntry::CATEGORY_WORKING) {
+                $workingByStation[$sta][$nik] = true;
+
+                continue;
+            }
+
+            if (in_array($code, ['A', 'ALPA', 'ALPHA'], true)) {
+                $absLabel = 'Alpha';
+            } elseif (in_array($code, ['I', 'IZIN'], true)) {
+                $absLabel = 'Izin';
+            } else {
+                $absLabel = match ($cat) {
+                    RosterEntry::CATEGORY_SAKIT => 'Sakit',
+                    RosterEntry::CATEGORY_CUTI => 'Cuti',
+                    RosterEntry::CATEGORY_ASSESSMENT => 'Assessment',
+                    RosterEntry::CATEGORY_SPD => 'SPD',
+                    RosterEntry::CATEGORY_TRAINING => 'Training',
+                    default => null,
+                };
+            }
+
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $absencesByNik[$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($re->employee_name ?: $nik)),
+                'station' => $sta,
+                'team' => trim((string) ($re->team ?: '-')),
+                'category' => $absLabel,
+                'code' => $code !== '' ? $code : strtoupper(substr($absLabel, 0, 1)),
+                'reason' => trim((string) ($re->notes ?? '')),
+                'source' => 'Roster',
+                'request_no' => null,
+                'period_label' => null,
+            ];
+        }
+
+        // Source 2: attendance_records
+        $attRows = DB::table('attendance_records')
+            ->where(fn ($q) => $this->applySingleDate($q, 'work_date', $targetDate))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $flatStations))
+            ->get(['station', 'employee_nik', 'employee_name', 'status_code', 'status_group', 'notes']);
+
+        foreach ($attRows as $att) {
+            $nik = strtoupper(trim((string) $att->employee_nik));
+            $sta = strtoupper(trim((string) ($att->station ?? '')));
+            if ($nik === '') {
+                continue;
+            }
+            if ($teamUpper !== null && ! isset($teamNikSet[$nik])) {
+                continue;
+            }
+
+            $existing = $absencesByNik[$nik] ?? null;
+            $resolvedSta = ($sta !== '' && isset($stationToKorhub[$sta]))
+                ? $sta
+                : ($existing['station'] ?? '');
+            if ($resolvedSta === '' || ! isset($stationToKorhub[$resolvedSta])) {
+                continue;
+            }
+            $allNiks[$nik] = true;
+
+            $statusCode = strtoupper(trim((string) ($att->status_code ?? '')));
+            $statusGroup = strtolower(trim((string) ($att->status_group ?? '')));
+
+            if ($statusCode === 'H' || $statusGroup === 'hadir') {
+                $workingByStation[$resolvedSta][$nik] = true;
+                $explicitPresentNiks[$nik] = true;
+                unset($absencesByNik[$nik]);
+
+                continue;
+            }
+
+            $absLabel = match (true) {
+                $statusCode === 'S' || $statusGroup === 'sakit' => 'Sakit',
+                $statusCode === 'C' || $statusGroup === 'cuti' => 'Cuti',
+                in_array($statusCode, ['A', 'ALPA', 'ALPHA'], true) || in_array($statusGroup, ['alpa', 'alpha'], true) => 'Alpha',
+                $statusCode === 'I' || $statusGroup === 'izin' => 'Izin',
+                $statusCode === 'ASM' || $statusGroup === 'assessment' => 'Assessment',
+                $statusCode === 'SPD' || $statusGroup === 'spd' => 'SPD',
+                in_array($statusCode, ['TR', 'TRN'], true) || $statusGroup === 'training' => 'Training',
+                default => null,
+            };
+
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $note = trim((string) ($att->notes ?? ''));
+            if (str_starts_with($note, 'Bulk marked Present by')) {
+                $note = '';
+            }
+
+            $absencesByNik[$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($att->employee_name ?: ($existing['name'] ?? $nik))),
+                'station' => $resolvedSta,
+                'team' => $existing['team'] ?? '-',
+                'category' => $absLabel,
+                'code' => $statusCode !== '' ? $statusCode : ($existing['code'] ?? strtoupper(substr($absLabel, 0, 1))),
+                'reason' => $note !== '' ? $note : ($existing['reason'] ?? ''),
+                'source' => $existing ? 'Roster & Attendance' : 'Attendance',
+                'request_no' => $existing['request_no'] ?? null,
+                'period_label' => $existing['period_label'] ?? null,
+            ];
+        }
+
+        // Source 3: roster_discrepancies
+        $discrepancies = RosterDiscrepancy::query()
+            ->where(fn ($q) => $this->applySingleDate($q, 'work_date', $targetDate))
+            ->tap(fn ($q) => $this->applyStationFilter($q, $flatStations))
+            ->when($teamUpper !== null, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamUpper]))
+            ->get();
+
+        foreach ($discrepancies as $disc) {
+            $nik = strtoupper(trim((string) $disc->employee_nik));
+            if ($nik === '') {
+                continue;
+            }
+            $existing = $absencesByNik[$nik] ?? null;
+            $discSta = strtoupper(trim((string) ($disc->station ?? '')));
+            $resolvedSta = ($discSta !== '' && isset($stationToKorhub[$discSta]))
+                ? $discSta
+                : ($existing['station'] ?? '');
+            if ($resolvedSta === '' || ! isset($stationToKorhub[$resolvedSta])) {
+                continue;
+            }
+            $allNiks[$nik] = true;
+
+            if ($disc->resolution_type === RosterDiscrepancy::RESOLUTION_RECORDING_ERROR) {
+                $workingByStation[$resolvedSta][$nik] = true;
+                $explicitPresentNiks[$nik] = true;
+                unset($absencesByNik[$nik]);
+
+                continue;
+            }
+
+            $absLabel = match ($disc->resolution_type) {
+                RosterDiscrepancy::RESOLUTION_CUTI => 'Cuti',
+                RosterDiscrepancy::RESOLUTION_SAKIT => 'Sakit',
+                RosterDiscrepancy::RESOLUTION_ALPHA => 'Alpha',
+                default => null,
+            };
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $discNote = trim((string) ($disc->notes ?? ''));
+            $absencesByNik[$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($disc->employee_name ?: ($existing['name'] ?? $nik))),
+                'station' => $resolvedSta,
+                'team' => trim((string) ($disc->team ?: ($existing['team'] ?? '-'))),
+                'category' => $absLabel,
+                'code' => match ($absLabel) {
+                    'Cuti' => 'C',
+                    'Sakit' => 'S',
+                    default => 'A',
+                },
+                'reason' => $discNote !== '' ? $discNote : ($existing['reason'] ?? ''),
+                'source' => 'Verified Alert',
+                'request_no' => $existing['request_no'] ?? null,
+                'period_label' => $existing['period_label'] ?? null,
+            ];
+        }
+
+        // Source 4: Approved roster_schedule_requests covering $targetDate
+        $nextDay = Carbon::parse($targetDate)->addDay()->toDateString();
+        $approvedRequests = RosterScheduleRequest::query()
+            ->where('status', RosterScheduleRequest::STATUS_APPROVED)
+            ->where('start_date', '<', $nextDay)
+            ->where('end_date', '>=', $targetDate)
+            ->tap(fn ($q) => $this->applyStationFilter($q, $flatStations))
+            ->when($teamUpper !== null, fn ($q) => $q->whereRaw('UPPER(team) = ?', [$teamUpper]))
+            ->get();
+
+        foreach ($approvedRequests as $req) {
+            $nik = strtoupper(trim((string) $req->employee_nik));
+            $sta = strtoupper(trim((string) ($req->station ?? '')));
+            if ($nik === '' || $sta === '' || ! isset($stationToKorhub[$sta])) {
+                continue;
+            }
+
+            [$absLabel, $reqCode] = match ($req->module_type) {
+                RosterScheduleRequest::MODULE_TRAINING => ['Training', 'TR'],
+                RosterScheduleRequest::MODULE_SPD => ['SPD', 'SPD'],
+                RosterScheduleRequest::MODULE_ASSESSMENT => ['Assessment', 'ASM'],
+                default => [null, ''],
+            };
+            if ($absLabel === null) {
+                continue;
+            }
+
+            $allNiks[$nik] = true;
+
+            $reasonParts = [];
+            $title = trim((string) ($req->title ?? ''));
+            $categoryText = trim((string) ($req->category ?? ''));
+            $locationText = trim((string) ($req->location ?? ''));
+            $notesText = trim((string) ($req->notes ?? ''));
+
+            if ($title !== '') {
+                $reasonParts[] = $title;
+            }
+            if ($categoryText !== '' && ($title === '' || stripos($title, $categoryText) === false)) {
+                $reasonParts[] = $categoryText;
+            }
+            if ($locationText !== '') {
+                $reasonParts[] = 'Lokasi: '.$locationText;
+            }
+            if ($notesText !== '' && ($title === '' || stripos($title, $notesText) === false)) {
+                $reasonParts[] = $notesText;
+            }
+            $richReason = implode(' · ', $reasonParts);
+
+            $periodLabel = ($req->start_date && $req->end_date && ! $req->start_date->isSameDay($req->end_date))
+                ? $req->start_date->locale('id')->translatedFormat('d M').' – '.$req->end_date->locale('id')->translatedFormat('d M Y')
+                : null;
+
+            $reqNo = trim((string) ($req->request_no ?? '')) ?: null;
+            $existing = $absencesByNik[$nik] ?? null;
+
+            if ($existing !== null) {
+                if ($existing['category'] === $absLabel) {
+                    $existingReason = trim((string) $existing['reason']);
+                    $isTaggedTitleOnly = $reqNo !== null && str_starts_with($existingReason, "[{$reqNo}]");
+                    if ($richReason !== '' && ($existingReason === '' || $isTaggedTitleOnly || strlen($richReason) > strlen($existingReason))) {
+                        $existing['reason'] = $richReason;
+                    }
+                    $existing['request_no'] = $reqNo;
+                    $existing['period_label'] = $periodLabel;
+                    $absencesByNik[$nik] = $existing;
+                }
+
+                continue;
+            }
+
+            if (isset($explicitPresentNiks[$nik])) {
+                continue;
+            }
+
+            $absencesByNik[$nik] = [
+                'nik' => $nik,
+                'name' => trim((string) ($req->employee_name ?: $nik)),
+                'station' => $sta,
+                'team' => trim((string) ($req->team ?: '-')),
+                'category' => $absLabel,
+                'code' => strtoupper(trim((string) ($req->target_code ?: $reqCode))),
+                'reason' => $richReason,
+                'source' => 'Schedule Request',
+                'request_no' => $reqNo,
+                'period_label' => $periodLabel,
+            ];
+        }
+
+        // Batch-resolve employee profiles and filter out separated staff
+        $nikList = array_keys($allNiks);
+        $profiles = $nikList !== [] ? $this->resolveEmployeeProfileMap($nikList) : [];
+        $separatedMap = $nikList !== [] ? $this->separatedDateMap($nikList) : [];
+
+        $filteredWorkingByStation = [];
+        foreach ($workingByStation as $sta => $nikMap) {
+            foreach (array_keys($nikMap) as $nik) {
+                if ($this->isSeparatedOnDate($separatedMap, $nik, $targetDate)) {
+                    continue;
+                }
+                if (isset($absencesByNik[$nik])) {
+                    continue;
+                }
+                $filteredWorkingByStation[$sta][$nik] = true;
+            }
+        }
+
+        $absencesByKorhub = [];
+        $stationAbsentBuckets = [];
+        foreach ($absencesByNik as $nik => $item) {
+            if ($this->isSeparatedOnDate($separatedMap, $nik, $targetDate)) {
+                continue;
+            }
+            $sta = $item['station'];
+            $khKey = $stationToKorhub[$sta] ?? null;
+            if ($khKey === null) {
+                continue;
+            }
+
+            $item['division'] = $profiles[$nik]['division'] ?? '-';
+            $item['position'] = $profiles[$nik]['position'] ?? '-';
+            $absencesByKorhub[$khKey][] = $item;
+            $stationAbsentBuckets[$sta][] = $item;
+        }
+
+        $korhubs = [];
+        $nationalByCategory = $emptyCategories;
+        $totalAbsentAll = 0;
+        $totalWorkingAll = 0;
+        $affectedStationsAll = 0;
+        $totalStationsAll = 0;
+
+        foreach ($korhubDefs as $khKey => $codes) {
+            $staIndex = array_flip($codes);
+            $khAbsences = $absencesByKorhub[$khKey] ?? [];
+
+            usort($khAbsences, static function (array $a, array $b) use ($staIndex, $categoryOrder): int {
+                $sa = $staIndex[$a['station']] ?? PHP_INT_MAX;
+                $sb = $staIndex[$b['station']] ?? PHP_INT_MAX;
+                if ($sa !== $sb) {
+                    return $sa <=> $sb;
+                }
+                $ca = $categoryOrder[$a['category']] ?? 99;
+                $cb = $categoryOrder[$b['category']] ?? 99;
+                if ($ca !== $cb) {
+                    return $ca <=> $cb;
+                }
+
+                return strcmp($a['name'], $b['name']);
+            });
+
+            $khByCategory = $emptyCategories;
+            $stationsPayload = [];
+            $khWorking = 0;
+            $khAffectedStations = 0;
+
+            foreach ($codes as $code) {
+                $staItems = $stationAbsentBuckets[$code] ?? [];
+                $staByCat = $emptyCategories;
+                foreach ($staItems as $stItem) {
+                    $catName = $stItem['category'];
+                    if (isset($staByCat[$catName])) {
+                        $staByCat[$catName]++;
+                        $khByCategory[$catName]++;
+                        $nationalByCategory[$catName]++;
+                    }
+                }
+                $staAbsentCount = count($staItems);
+                $staWorkingCount = count($filteredWorkingByStation[$code] ?? []);
+                $khWorking += $staWorkingCount;
+                if ($staAbsentCount > 0) {
+                    $khAffectedStations++;
+                }
+
+                $stationsPayload[] = [
+                    'code' => $code,
+                    'absent_count' => $staAbsentCount,
+                    'working_count' => $staWorkingCount,
+                    'total_count' => $staWorkingCount + $staAbsentCount,
+                    'by_category' => $staByCat,
+                ];
+            }
+
+            $khAbsent = count($khAbsences);
+            $khTotalRoster = $khWorking + $khAbsent;
+            $khRate = $khTotalRoster > 0
+                ? ($khAbsent === 0 ? 100.0 : round(($khWorking / $khTotalRoster) * 100, 1))
+                : 0.0;
+
+            $totalAbsentAll += $khAbsent;
+            $totalWorkingAll += $khWorking;
+            $affectedStationsAll += $khAffectedStations;
+            $totalStationsAll += count($codes);
+
+            $korhubLabel = ucfirst(strtolower($khKey));
+            $korhubs[] = [
+                'key' => $khKey,
+                'label' => $korhubLabel,
+                'station_codes' => $codes,
+                'stations' => $stationsPayload,
+                'total_stations' => count($codes),
+                'affected_stations' => $khAffectedStations,
+                'absent_count' => $khAbsent,
+                'working_count' => $khWorking,
+                'total_roster' => $khTotalRoster,
+                'attendance_rate' => $khRate,
+                'by_category' => $khByCategory,
+                'preview_staff' => array_slice($khAbsences, 0, 3),
+                'absences' => $khAbsences,
+            ];
+        }
+
+        $totalRosterAll = $totalWorkingAll + $totalAbsentAll;
+        $nationalRate = $totalRosterAll > 0
+            ? ($totalAbsentAll === 0 ? 100.0 : round(($totalWorkingAll / $totalRosterAll) * 100, 1))
+            : 0.0;
+
+        return [
+            'date' => $targetDate,
+            'date_label' => $dateLabel,
+            'categories' => $displayCategories,
+            'summary' => [
+                'total_absent' => $totalAbsentAll,
+                'total_working' => $totalWorkingAll,
+                'total_roster' => $totalRosterAll,
+                'attendance_rate' => $nationalRate,
+                'affected_stations' => $affectedStationsAll,
+                'total_stations' => $totalStationsAll,
+                'by_category' => $nationalByCategory,
+            ],
+            'korhubs' => $korhubs,
         ];
     }
 }

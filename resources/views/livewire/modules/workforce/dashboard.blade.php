@@ -113,6 +113,9 @@
             </div>
         </div>
 
+        {{-- Korhub 1–5 Absence Monitoring Cards & Detail Modal --}}
+        @include('livewire.modules.workforce.partials.korhub-absence-cards')
+
         {{-- Expiry Alert Strip --}}
         <div class="mod-card mod-card-accent-blue" style="margin-bottom:.85rem;">
             <div class="mod-toolbar" style="flex-wrap:wrap;gap:.5rem;">

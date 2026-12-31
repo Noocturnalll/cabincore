@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Modules\Workforce;
 
+use App\Helpers\RoleHelper;
 use App\Livewire\Concerns\HasWorkforceDiscrepancies;
 use App\Livewire\Concerns\HasWorkforceScheduleRequests;
 use App\Models\Employee;
@@ -46,6 +47,17 @@ class Dashboard extends Component
     #[Url(as: 'tm')]
     public string $team = '';
 
+    #[Url(as: 'kh_d')]
+    public string $korhubAbsenceDate = '';
+
+    public string $selectedKorhub = '';
+
+    public string $korhubModalStaFilter = '';
+
+    public string $korhubModalCategoryFilter = '';
+
+    public string $korhubModalSearch = '';
+
     public function mount(): void
     {
         abort_unless($this->canView(), 403);
@@ -64,6 +76,10 @@ class Dashboard extends Component
         if ($this->calendarMonth === '' || ! preg_match('/^\d{4}-\d{2}$/', $this->calendarMonth)) {
             $this->calendarMonth = Carbon::parse($this->activeDate)->format('Y-m');
         }
+
+        $this->korhubAbsenceDate = $this->clampKorhubAbsenceDate(
+            $this->korhubAbsenceDate !== '' ? $this->korhubAbsenceDate : $this->activeDate
+        );
     }
 
     public function canView(): bool
@@ -149,6 +165,89 @@ class Dashboard extends Component
         $this->resetPage();
     }
 
+    public function updatedKorhubAbsenceDate(): void
+    {
+        $this->korhubAbsenceDate = $this->clampKorhubAbsenceDate($this->korhubAbsenceDate);
+    }
+
+    public function moveKorhubAbsenceDate(int $days): void
+    {
+        $base = Carbon::parse($this->clampKorhubAbsenceDate($this->korhubAbsenceDate));
+        $this->korhubAbsenceDate = $this->clampKorhubAbsenceDate($base->addDays($days)->toDateString());
+    }
+
+    public function setKorhubAbsenceDate(string $dateStr): void
+    {
+        $this->korhubAbsenceDate = $this->clampKorhubAbsenceDate($dateStr);
+    }
+
+    public function setKorhubAbsenceYesterday(): void
+    {
+        $this->korhubAbsenceDate = now()->subDay()->toDateString();
+    }
+
+    public function setKorhubAbsenceToday(): void
+    {
+        $this->korhubAbsenceDate = now()->toDateString();
+    }
+
+    public function openKorhubAbsenceModal(string $korhub): void
+    {
+        $clean = strtoupper(trim($korhub));
+        $valid = [
+            RoleHelper::KORHUB_1,
+            RoleHelper::KORHUB_2,
+            RoleHelper::KORHUB_3,
+            RoleHelper::KORHUB_4,
+            RoleHelper::KORHUB_5,
+        ];
+        if (! in_array($clean, $valid, true)) {
+            return;
+        }
+
+        $this->selectedKorhub = $clean;
+        $this->korhubModalStaFilter = '';
+        $this->korhubModalCategoryFilter = '';
+        $this->korhubModalSearch = '';
+    }
+
+    public function closeKorhubAbsenceModal(): void
+    {
+        $this->selectedKorhub = '';
+        $this->korhubModalStaFilter = '';
+        $this->korhubModalCategoryFilter = '';
+        $this->korhubModalSearch = '';
+    }
+
+    public function setKorhubModalStaFilter(string $sta): void
+    {
+        $clean = strtoupper(trim($sta));
+        $this->korhubModalStaFilter = $this->korhubModalStaFilter === $clean ? '' : $clean;
+    }
+
+    public function setKorhubModalCategoryFilter(string $category): void
+    {
+        $clean = trim($category);
+        $this->korhubModalCategoryFilter = $this->korhubModalCategoryFilter === $clean ? '' : $clean;
+    }
+
+    private function clampKorhubAbsenceDate(?string $raw): string
+    {
+        $today = now()->toDateString();
+        $val = trim((string) $raw);
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $val) !== 1) {
+            return $today;
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', $val)->toDateString();
+        } catch (\Throwable) {
+            return $today;
+        }
+
+        return $parsed > $today ? $today : $parsed;
+    }
+
     public function render(
         RosterManpowerService $manpowerService,
         RosterScheduleRequestService $requestService,
@@ -178,6 +277,11 @@ class Dashboard extends Component
         $topMonthCarbon = Carbon::parse($selectedMonth.'-01');
         $topMonthFrom = $topMonthCarbon->copy()->startOfMonth()->toDateString();
         $topMonthTo = $topMonthCarbon->copy()->endOfMonth()->toDateString();
+
+        $korhubToday = now()->toDateString();
+        $korhubYesterday = now()->subDay()->toDateString();
+        $korhubDate = $this->clampKorhubAbsenceDate($this->korhubAbsenceDate);
+        $this->korhubAbsenceDate = $korhubDate;
 
         $isOverview = $this->tab === 'overview';
         $daily = $isOverview
@@ -228,6 +332,48 @@ class Dashboard extends Component
             $activeCalendar = $manpowerService->monthlyActiveAbsenceCalendar($calMonth, $staScope, $teamLimit);
             $expiryQuickSummary = $this->fiveDomainExpirySummary($staScope);
             $headcountStats = $this->personnelHeadcountSummary($staScope);
+            $korhubAbsenceRecap = $manpowerService->korhubAbsenceRecap($korhubDate, $staScope, $teamLimit);
+            $selectedKorhubData = null;
+            if ($this->selectedKorhub !== '') {
+                foreach ($korhubAbsenceRecap['korhubs'] as $khRow) {
+                    if ($khRow['key'] === $this->selectedKorhub) {
+                        $selectedKorhubData = $khRow;
+                        break;
+                    }
+                }
+                if ($selectedKorhubData === null) {
+                    $this->selectedKorhub = '';
+                }
+            }
+            $selectedKorhubAbsences = [];
+            if ($selectedKorhubData !== null) {
+                $staFilter = strtoupper(trim($this->korhubModalStaFilter));
+                $catFilter = trim($this->korhubModalCategoryFilter);
+                $needle = mb_strtolower(trim($this->korhubModalSearch));
+                foreach ($selectedKorhubData['absences'] as $absRow) {
+                    if ($staFilter !== '' && $absRow['station'] !== $staFilter) {
+                        continue;
+                    }
+                    if ($catFilter !== '' && $absRow['category'] !== $catFilter) {
+                        continue;
+                    }
+                    if ($needle !== '') {
+                        $haystack = mb_strtolower(implode(' ', [
+                            $absRow['name'] ?? '',
+                            $absRow['nik'] ?? '',
+                            $absRow['station'] ?? '',
+                            $absRow['division'] ?? '',
+                            $absRow['position'] ?? '',
+                            $absRow['category'] ?? '',
+                            $absRow['reason'] ?? '',
+                        ]));
+                        if (! str_contains($haystack, $needle)) {
+                            continue;
+                        }
+                    }
+                    $selectedKorhubAbsences[] = $absRow;
+                }
+            }
         } else {
             $periodRollup = [];
             $monthlyRollup = [];
@@ -247,6 +393,23 @@ class Dashboard extends Component
             ];
             $expiryQuickSummary = ['total' => 0, 'pas' => 0, 'contract' => 0, 'id_card' => 0, 'training' => 0, 'assessment' => 0];
             $headcountStats = ['total' => 0, 'active' => 0, 'resigned' => 0, 'leave' => 0, 'inactive' => 0, 'pkwtt' => 0, 'pkwt' => 0];
+            $korhubAbsenceRecap = [
+                'date' => $korhubDate,
+                'date_label' => '',
+                'categories' => ['Cuti', 'Sakit', 'Assessment', 'SPD', 'Training', 'Izin', 'Alpha'],
+                'summary' => [
+                    'total_absent' => 0,
+                    'total_working' => 0,
+                    'total_roster' => 0,
+                    'attendance_rate' => 0.0,
+                    'affected_stations' => 0,
+                    'total_stations' => 0,
+                    'by_category' => [],
+                ],
+                'korhubs' => [],
+            ];
+            $selectedKorhubData = null;
+            $selectedKorhubAbsences = [];
         }
 
         $requests = $this->tab === 'requests'
@@ -302,6 +465,12 @@ class Dashboard extends Component
             'headcountStats' => $headcountStats,
             'activeCalendar' => $activeCalendar,
             'calendarMonth' => $calMonth,
+            'korhubAbsenceRecap' => $korhubAbsenceRecap,
+            'korhubAbsenceDate' => $korhubDate,
+            'korhubMaxDate' => $korhubToday,
+            'korhubYesterdayDate' => $korhubYesterday,
+            'selectedKorhubData' => $selectedKorhubData,
+            'selectedKorhubAbsences' => $selectedKorhubAbsences,
         ])->layout('components.layouts.app', ['title' => 'Workforce Dashboard']);
     }
 

@@ -426,60 +426,103 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
     {
         $admin = $this->makeUser(RoleHelper::SUPER_ADMIN, null);
 
-        foreach (['CGK', 'SUB', 'DPS'] as $code) {
-            CbmStation::updateOrCreate(
-                ['station_code' => $code],
-                [
-                    'station_name' => "Station {$code}",
-                    'has_cbm' => true,
-                    'status' => 'Aktif',
-                ]
-            );
-        }
+        CbmStation::updateOrCreate(
+            ['station_code' => 'CGK'],
+            ['station_name' => 'Station CGK', 'has_cbm' => true, 'has_aiec' => true, 'is_painting_hub' => true, 'status' => 'Aktif']
+        );
+        CbmStation::updateOrCreate(
+            ['station_code' => 'SUB'],
+            ['station_name' => 'Station SUB', 'has_cbm' => true, 'has_aiec' => false, 'is_painting_hub' => false, 'status' => 'Aktif']
+        );
+        CbmStation::updateOrCreate(
+            ['station_code' => 'DPS'],
+            ['station_name' => 'Station DPS', 'has_cbm' => true, 'has_aiec' => false, 'is_painting_hub' => false, 'status' => 'Aktif']
+        );
 
-        $this->seedRosterPerson('G101', 'CGK Staff', 'CGK', 'CBM', $this->divCabin, 'PAGI', 'P40');
-        $subEntry = $this->seedRosterPerson('G102', 'SUB Staff', 'SUB', 'CBM', $this->divCabin, 'PAGI', 'P40');
+        // SUB: CBM Day 1/1 -> complete (green)
+        $subDay = $this->seedRosterPerson('G_SUB1', 'SUB CBM Day', 'SUB', 'CBM', $this->divCabin, 'PAGI', 'P40');
+
+        // CGK: CBM Day 1/1 + CBM Night 0/1 (partial), AIEC JT Day 1/1 + AIEC JT Night 0/1 (partial), Painting Day 0/1 (missing)
+        $cgkCbmDay = $this->seedRosterPerson('G_CC1', 'CGK CBM Day', 'CGK', 'CBM', $this->divCabin, 'PAGI', 'P40');
+        $this->seedRosterPerson('G_CC2', 'CGK CBM Night', 'CGK', 'CBM', $this->divCabin, 'MALAM', 'M40');
+        $cgkAiecDay = $this->seedRosterPerson('G_CA1', 'CGK AIEC JT Day', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        Employee::where('nik', 'G_CA1')->update(['aoc' => 'JT']);
+        $this->seedRosterPerson('G_CA2', 'CGK AIEC JT Night', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M40');
+        Employee::where('nik', 'G_CA2')->update(['aoc' => 'JT']);
+        $this->seedRosterPerson('G_CP1', 'CGK Paint Day', 'CGK', 'PAINTING', $this->divPainting, 'PAGI', 'P40');
+
+        // DPS: CBM Day 0/1 -> missing (red)
+        $this->seedRosterPerson('G_DPS1', 'DPS CBM Day', 'DPS', 'CBM', $this->divCabin, 'PAGI', 'P40');
 
         $component = Livewire::actingAs($admin)
             ->test(LeaderDailyCheckin::class)
-            ->call('setAttendance', $subEntry->id, 'H')
+            ->call('setAttendance', $subDay->id, 'H')
+            ->call('setAttendance', $cgkCbmDay->id, 'H')
+            ->call('setAttendance', $cgkAiecDay->id, 'H')
             ->assertSee('Station Report Status')
             ->assertSee('All (3)')
-            ->assertSee('Reported (1)')
-            ->assertSee('Not Reported (2)')
+            ->assertSee('Lengkap (1)')
+            ->assertSee('Sebagian (1)')
+            ->assertSee('Belum Input (1)')
             ->assertSeeHtml('data-sta-code="SUB"')
-            ->assertSeeHtml('data-sta-status="green"')
+            ->assertSeeHtml('data-sta-status="complete"')
             ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertSeeHtml('data-sta-status="partial"')
             ->assertSeeHtml('data-sta-code="DPS"')
-            ->assertSeeHtml('data-sta-status="red"');
+            ->assertSeeHtml('data-sta-status="missing"')
+            ->assertSeeHtml('data-unit="cbm" data-unit-status="partial"')
+            ->assertSeeHtml('data-unit="aiec" data-unit-status="partial"')
+            ->assertSeeHtml('data-unit="painting" data-unit-status="missing"');
 
-        // Filter Not Reported -> hides SUB card, keeps CGK and DPS
-        $component->call('setStationStatusFilter', 'missing')
-            ->assertSeeHtml('data-sta-code="CGK"')
-            ->assertSeeHtml('data-sta-code="DPS"')
-            ->assertDontSeeHtml('data-sta-code="SUB"');
-
-        // Filter Reported -> shows only SUB card
-        $component->call('setStationStatusFilter', 'reported')
+        // Filter Lengkap -> only SUB
+        $component->call('setStationStatusFilter', 'complete')
             ->assertSeeHtml('data-sta-code="SUB"')
             ->assertDontSeeHtml('data-sta-code="CGK"')
             ->assertDontSeeHtml('data-sta-code="DPS"');
 
-        // Click station card sets stationFilter while keeping panel intact, second click clears it
+        // Filter Sebagian -> only CGK
+        $component->call('setStationStatusFilter', 'partial')
+            ->assertSeeHtml('data-sta-code="CGK"')
+            ->assertDontSeeHtml('data-sta-code="SUB"')
+            ->assertDontSeeHtml('data-sta-code="DPS"');
+
+        // Filter Belum Input -> only DPS
+        $component->call('setStationStatusFilter', 'missing')
+            ->assertSeeHtml('data-sta-code="DPS"')
+            ->assertDontSeeHtml('data-sta-code="SUB"')
+            ->assertDontSeeHtml('data-sta-code="CGK"');
+
+        // Click CGK card opens detail modal WITHOUT auto-filtering table below
         $component->call('setStationStatusFilter', 'all')
-            ->call('selectStationCard', 'CGK')
-            ->assertSet('stationFilter', 'CGK')
-            ->assertSeeHtml('data-sta-code="SUB"')
-            ->assertSee('CGK Staff')
-            ->assertDontSee('SUB Staff')
-            ->call('selectStationCard', 'CGK')
+            ->call('openStationDetailModal', 'CGK')
             ->assertSet('stationFilter', '')
-            ->assertSee('SUB Staff');
+            ->assertSet('detailModalStation', 'CGK')
+            ->assertSee('Status Input Daily Attendance — STA CGK')
+            ->assertSee('Shift 2 · Night (Malam)')
+            ->assertSee('Shift 1 · Day (Pagi–Siang)')
+            ->assertSee('AIEC')
+            ->assertSee('JT')
+            ->assertSee('Painting')
+            ->assertSee('Salin Peringatan WA')
+            ->assertSee('[REMINDER DAILY ATTENDANCE]')
+            ->assertSee('AIEC [JT] — Night (Malam): 0/1 tercatat (1 belum input)');
+
+        // Apply targeted filter from inside modal -> filters main table to CGK AIEC Night JT and closes modal
+        $component->call('applyStationModalFilter', 'CGK', 'aiec', 'MALAM', 'JT')
+            ->assertSet('stationFilter', 'CGK')
+            ->assertSet('divisionFilter', 'aiec')
+            ->assertSet('shiftFilter', 'MALAM')
+            ->assertSet('aocFilter', 'JT')
+            ->assertSet('detailModalStation', '')
+            ->assertSee('CGK AIEC JT Night')
+            ->assertDontSee('CGK CBM Day')
+            ->assertDontSee('SUB CBM Day');
     }
 
     public function test_single_station_leader_does_not_see_other_stations_status_grid(): void
     {
         $leader = $this->makeUser(RoleHelper::LEADER_AIEC, 'CGK');
+        $leaderCbm = $this->makeUser(RoleHelper::LEADER_CBM, 'CGK');
 
         foreach (['CGK', 'SUB', 'DPS'] as $code) {
             CbmStation::updateOrCreate(
@@ -496,13 +539,28 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         $this->seedRosterPerson('L201', 'CGK AIEC Only', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
         $this->seedRosterPerson('L202', 'SUB AIEC Other', 'SUB', 'AIEC', $this->divAiec, 'PAGI', 'P40');
 
+        // Single-station Leader AIEC never sees Station Report Status or can call oversight actions
         Livewire::actingAs($leader)
             ->test(LeaderDailyCheckin::class)
             ->assertDontSee('Station Report Status')
             ->assertDontSeeHtml('data-sta-code="SUB"')
             ->assertDontSeeHtml('data-sta-code="DPS"')
             ->assertSee('CGK AIEC Only')
-            ->assertDontSee('SUB AIEC Other');
+            ->assertDontSee('SUB AIEC Other')
+            ->call('openStationDetailModal', 'CGK')
+            ->assertForbidden();
+
+        Livewire::actingAs($leader)
+            ->test(LeaderDailyCheckin::class)
+            ->call('setStationStatusFilter', 'missing')
+            ->assertForbidden();
+
+        // Even a Leader CBM with multi-STA access must not see Station Report Status
+        Livewire::actingAs($leaderCbm)
+            ->test(LeaderDailyCheckin::class)
+            ->assertDontSee('Station Report Status')
+            ->call('openStationDetailModal', 'CGK')
+            ->assertForbidden();
     }
 
     public function test_whatsapp_format_modal_generates_attendance_summary_with_present_and_absent_reasons(): void

@@ -63,27 +63,68 @@
         .la-sta-filters { display:flex; align-items:center; gap:.42rem; flex-wrap:wrap; }
         .la-sta-filter-btn { display:inline-flex; align-items:center; gap:.35rem; border:1px solid var(--cbm-card-border); background:transparent; color:var(--cbm-text); border-radius:999px; padding:.28rem .72rem; font-size:.74rem; font-weight:700; cursor:pointer; transition:all .14s ease; white-space:nowrap; }
         .la-sta-filter-btn:hover { border-color:var(--cbm-blue, #365CF5); }
-        .la-sta-filter-btn.is-active-all { border-color:var(--cbm-blue, #365CF5); background:var(--cbm-blue, #365CF5); color:#FFFFFF; }
-        .la-sta-filter-btn.is-active-reported { border-color:#10b981; background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); }
-        .la-sta-filter-btn.is-active-missing { border-color:#ef4444; background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); }
-        .la-sta-dot-sm { width:.52rem; height:.52rem; border-radius:999px; display:inline-block; flex-shrink:0; }
-        .la-sta-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(148px, 1fr)); gap:.55rem; }
-        .la-sta-chip { border-radius:.65rem; padding:.55rem .7rem; text-align:left; cursor:pointer; display:flex; flex-direction:column; gap:.22rem; transition:transform .12s ease, box-shadow .12s ease; color:var(--cbm-text); }
-        .la-sta-chip:hover { transform:translateY(-1px); }
-        .la-sta-chip.is-green { background:var(--cbm-status-success-bg); border:1.5px solid rgba(16,185,129,.45); color:var(--cbm-status-success-text); }
-        .la-sta-chip.is-green .la-sta-code,
-        .la-sta-chip.is-green .la-sta-mp,
-        .la-sta-chip.is-green .la-sta-status { color:var(--cbm-status-success-text); }
-        .la-sta-chip.is-red { background:var(--cbm-status-danger-bg); border:1.5px solid rgba(239,68,68,.32); color:var(--cbm-status-danger-text); }
-        .la-sta-chip.is-selected { box-shadow:0 0 0 2.5px var(--cbm-blue, #365CF5); transform:translateY(-1px); }
+        .la-sta-filter-btn.is-active-all { border-color:var(--cbm-primary); background:var(--cbm-primary); color:var(--cbm-primary-text); }
+        .la-sta-filter-btn.is-active-complete,
+        .la-sta-filter-btn.is-active-reported { border-color:var(--cbm-status-success); background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); }
+        .la-sta-filter-btn.is-active-partial { border-color:var(--cbm-status-warning); background:var(--cbm-status-warning-bg); color:var(--cbm-status-warning-text); }
+        .la-sta-filter-btn.is-active-missing { border-color:var(--cbm-status-danger); background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); }
+        .la-sta-dot-sm { width:.54rem; height:.54rem; border-radius:999px; display:inline-block; flex-shrink:0; }
+        .la-dot-complete { background:#10b981; }
+        .la-dot-partial { background:#f59e0b; }
+        .la-dot-missing { background:#ef4444; }
+        .la-dot-no_roster { background:var(--cbm-text-disabled, #6E7596); }
+        .la-sta-legend { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .9rem; margin-top:.32rem; font-size:.73rem; color:var(--cbm-text-muted); }
+        .la-sta-legend-item { display:inline-flex; align-items:center; gap:.32rem; font-weight:600; }
+        .la-sta-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:.65rem; }
+        .la-sta-chip {
+            border-radius:.75rem;
+            padding:.68rem .78rem;
+            text-align:left;
+            cursor:pointer;
+            display:flex;
+            flex-direction:column;
+            gap:.42rem;
+            background:var(--cbm-card-bg);
+            border:1px solid var(--cbm-card-border);
+            color:var(--cbm-text);
+            box-shadow:none;
+            font-family:inherit;
+            will-change:transform;
+            transition:transform .2s cubic-bezier(.16,1,.3,1), border-color .2s ease, box-shadow .22s ease, background-color .2s ease;
+        }
+        .la-sta-chip:hover {
+            transform:translateY(-4px) scale(1.015);
+            border-color:var(--cbm-blue);
+            background:var(--cbm-card-bg-elevated, #252943);
+            box-shadow:0 14px 28px -10px rgba(0,0,0,.5), 0 0 0 1px var(--cbm-blue-glow);
+        }
+        .cbm-light .la-sta-chip:hover {
+            background:var(--cbm-card-bg);
+            border-color:var(--cbm-blue);
+            box-shadow:0 14px 26px -10px rgba(37,41,67,.2), 0 4px 10px -4px rgba(46,75,224,.15);
+        }
+        .la-sta-chip:focus-visible { outline:2px solid var(--cbm-blue); outline-offset:2px; }
+        .la-sta-chip:active { transform:translateY(-1px) scale(.995); }
+        .la-sta-chip.is-selected { box-shadow:0 0 0 2px var(--cbm-blue); border-color:var(--cbm-blue); }
         .la-sta-chip-top { display:flex; align-items:center; justify-content:space-between; gap:.35rem; width:100%; }
-        .la-sta-code { display:inline-flex; align-items:center; gap:.38rem; font-weight:800; font-size:.87rem; color:var(--cbm-text); }
-        .la-sta-dot { width:.58rem; height:.58rem; border-radius:999px; display:inline-block; flex-shrink:0; }
-        .la-sta-chip.is-green .la-sta-dot { background:#10b981; }
-        .la-sta-chip.is-red .la-sta-dot { background:#ef4444; }
-        .la-sta-mp { font-size:.67rem; font-weight:700; color:var(--cbm-text-muted); white-space:nowrap; }
-        .la-sta-status { font-size:.7rem; font-weight:700; line-height:1.25; color:var(--cbm-text); }
+        .la-sta-code { display:inline-flex; align-items:center; gap:.4rem; font-family:'Montserrat', 'Helvetica Neue', Helvetica, Arial, sans-serif; font-weight:800; font-size:.9rem; color:var(--cbm-text); }
+        .la-sta-dot { width:.6rem; height:.6rem; border-radius:999px; display:inline-block; flex-shrink:0; }
+        .la-sta-mp { font-size:.7rem; font-weight:700; color:var(--cbm-text-muted); white-space:nowrap; }
+        .la-sta-units { display:flex; flex-wrap:wrap; gap:.3rem; }
+        .la-sta-unit-pill { display:inline-flex; align-items:center; gap:.3rem; padding:.14rem .46rem; border-radius:999px; font-size:.69rem; font-weight:700; color:var(--cbm-text); background:var(--cbm-card-bg-subtle); border:1px solid var(--cbm-card-border); }
+        .la-sta-status { font-size:.72rem; font-weight:600; line-height:1.3; color:var(--cbm-text-sub); }
         .la-sta-empty { padding:.95rem; text-align:center; color:var(--cbm-text-muted); font-size:.81rem; border:1px dashed var(--cbm-card-border); border-radius:.55rem; }
+
+        .la-sd-alert { padding:.7rem .9rem; border-radius:.75rem; background:var(--cbm-status-warning-bg); border:1px solid var(--cbm-status-warning); color:var(--cbm-status-warning-text); font-size:.8rem; line-height:1.45; }
+        .la-sd-ok { padding:.7rem .9rem; border-radius:.75rem; background:var(--cbm-status-success-bg); border:1px solid var(--cbm-status-success); color:var(--cbm-status-success-text); font-size:.8rem; font-weight:700; }
+        .la-sd-badge { display:inline-flex; align-items:center; gap:.3rem; padding:.16rem .56rem; border-radius:999px; font-size:.7rem; font-weight:800; white-space:nowrap; }
+        .la-sd-badge-complete { background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); }
+        .la-sd-badge-partial { background:var(--cbm-status-warning-bg); color:var(--cbm-status-warning-text); }
+        .la-sd-badge-missing { background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); }
+        .la-sd-badge-no_roster { background:var(--cbm-status-neutral-bg); color:var(--cbm-status-neutral-text); }
+        .la-sd-table-scroll { max-height:46vh; overflow-y:auto; border:1px solid var(--cbm-card-border); border-radius:.7rem; }
+        .la-sd-table-scroll thead th { position:sticky; top:0; z-index:2; background:var(--cbm-card-bg-elevated, #252943); border-bottom:1px solid var(--cbm-card-border); }
+        .cbm-light .la-sd-table-scroll thead th { background:var(--cbm-card-bg-subtle); }
 
         .la-export-btn { background:var(--cbm-card-bg); color:var(--cbm-text); border:1px solid var(--cbm-card-border); border-radius:.65rem; padding:.48rem .9rem; font-size:.8rem; font-weight:700; cursor:pointer; transition:filter .15s, transform .14s; white-space:nowrap; }
         .la-export-btn:hover { filter:brightness(1.06); }
@@ -203,23 +244,21 @@
         </div>
     </div>
 
-    {{-- Station Report Status (Red / Green Grid) --}}
+    {{-- Station Report Status (White/Neutral Cards + Per-Unit Legend Dots — Oversight Only) --}}
     @if($showStationStatusPanel && !empty($stationStatus) && $stationStatus['total_stations'] > 0)
-        @php
-            $activeUnitBadge = $divisionFilter !== ''
-                ? ($divisionLabels[$divisionFilter] ?? strtoupper($divisionFilter))
-                : 'All Units';
-        @endphp
         <div class="la-sta-panel">
             <div class="la-sta-head">
                 <div>
                     <div class="la-sta-title">
                         <span>Station Report Status</span>
-                        <span class="la-unit-badge">{{ $activeUnitBadge }}</span>
+                        <span class="la-unit-badge">{{ $scopeUnitLabel }}</span>
                         <span style="font-size:.74rem; font-weight:700; color:var(--cbm-text-muted);">({{ $workDate }})</span>
                     </div>
-                    <div class="la-sta-sub">
-                        Showing <strong>{{ $stationStatus['total_stations'] }}</strong> active stations &mdash; Green = reported, Red = not reported yet. Click a station to filter.
+                    <div class="la-sta-legend">
+                        <span class="la-sta-legend-item"><span class="la-sta-dot-sm la-dot-complete"></span>Hijau = Lengkap semua shift</span>
+                        <span class="la-sta-legend-item"><span class="la-sta-dot-sm la-dot-partial"></span>Kuning = Sebagian</span>
+                        <span class="la-sta-legend-item"><span class="la-sta-dot-sm la-dot-missing"></span>Merah = Belum input (0%)</span>
+                        <span>&middot; Klik kartu STA untuk cek shift yang belum input &amp; kirim peringatan.</span>
                     </div>
                 </div>
                 <div class="la-sta-filters">
@@ -232,19 +271,27 @@
                     </button>
                     <button
                         type="button"
-                        wire:click="setStationStatusFilter('reported')"
-                        class="la-sta-filter-btn {{ $stationStatusFilter === 'reported' ? 'is-active-reported' : '' }}"
+                        wire:click="setStationStatusFilter('complete')"
+                        class="la-sta-filter-btn {{ $stationStatusFilter === 'complete' ? 'is-active-complete' : '' }}"
                     >
-                        <span class="la-sta-dot-sm" style="background:#10b981;"></span>
-                        Reported ({{ $stationStatus['reported_count'] }})
+                        <span class="la-sta-dot-sm la-dot-complete"></span>
+                        Lengkap ({{ $stationStatus['complete_count'] }})
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="setStationStatusFilter('partial')"
+                        class="la-sta-filter-btn {{ $stationStatusFilter === 'partial' ? 'is-active-partial' : '' }}"
+                    >
+                        <span class="la-sta-dot-sm la-dot-partial"></span>
+                        Sebagian ({{ $stationStatus['partial_count'] }})
                     </button>
                     <button
                         type="button"
                         wire:click="setStationStatusFilter('missing')"
                         class="la-sta-filter-btn {{ $stationStatusFilter === 'missing' ? 'is-active-missing' : '' }}"
                     >
-                        <span class="la-sta-dot-sm" style="background:#ef4444;"></span>
-                        Not Reported ({{ $stationStatus['missing_count'] }})
+                        <span class="la-sta-dot-sm la-dot-missing"></span>
+                        Belum Input ({{ $stationStatus['missing_count'] }})
                     </button>
                 </div>
             </div>
@@ -257,40 +304,54 @@
                 <div class="la-sta-grid">
                     @foreach($stationStatus['filtered_stations'] as $staRow)
                         @php
-                            $isGreen = (bool) $staRow['has_report'];
                             $isStaSelected = strtoupper($stationFilter) === $staRow['code'];
+                            $pendingSlotCnt = count($staRow['pending_slots'] ?? []);
                         @endphp
                         <button
                             type="button"
                             wire:key="la-sta-chip-{{ $staRow['code'] }}"
-                            wire:click="selectStationCard('{{ $staRow['code'] }}')"
+                            wire:click="openStationDetailModal('{{ $staRow['code'] }}')"
                             title="{{ $staRow['summary_title'] }}"
                             data-sta-code="{{ $staRow['code'] }}"
-                            data-sta-status="{{ $isGreen ? 'green' : 'red' }}"
-                            class="la-sta-chip {{ $isGreen ? 'is-green' : 'is-red' }} {{ $isStaSelected ? 'is-selected' : '' }}"
+                            data-sta-status="{{ $staRow['overall_status'] }}"
+                            class="la-sta-chip {{ $isStaSelected ? 'is-selected' : '' }}"
                         >
                             <div class="la-sta-chip-top">
                                 <span class="la-sta-code">
-                                    <span class="la-sta-dot"></span>
+                                    <span class="la-sta-dot la-dot-{{ $staRow['overall_status'] }}"></span>
                                     {{ $staRow['code'] }}
                                 </span>
                                 @if($staRow['scheduled'] > 0)
-                                    <span class="la-sta-mp">{{ $staRow['scheduled'] }} MP</span>
-                                @elseif($staRow['mp_count'] > 0)
-                                    <span class="la-sta-mp">{{ $staRow['mp_count'] }} MP</span>
+                                    <span class="la-sta-mp">{{ $staRow['recorded'] }}/{{ $staRow['scheduled'] }}</span>
                                 @else
                                     <span class="la-sta-mp">No roster</span>
                                 @endif
                             </div>
+
+                            @if(!empty($staRow['units']))
+                                <div class="la-sta-units">
+                                    @foreach($staRow['units'] as $unitInfo)
+                                        <span
+                                            class="la-sta-unit-pill"
+                                            data-unit="{{ $unitInfo['unit'] }}" data-unit-status="{{ $unitInfo['status'] }}"
+                                            title="{{ $unitInfo['label'] }}: {{ $unitInfo['recorded'] }}/{{ $unitInfo['scheduled'] }} ({{ $unitInfo['status_label'] }})"
+                                        >
+                                            <span class="la-sta-dot-sm la-dot-{{ $unitInfo['status'] }}"></span>
+                                            {{ $unitInfo['label'] }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
+
                             <div class="la-sta-status">
-                                @if($staRow['is_complete'])
-                                    &#10003; {{ $staRow['recorded'] }}/{{ $staRow['scheduled'] }} reported
-                                @elseif($isGreen)
-                                    &#10003; {{ $staRow['recorded'] }}/{{ $staRow['scheduled'] }} ({{ $staRow['pending'] }} left)
+                                @if($staRow['overall_status'] === 'complete')
+                                    &#10003; Semua shift lengkap
+                                @elseif($staRow['overall_status'] === 'partial')
+                                    {{ $pendingSlotCnt }} shift belum lengkap ({{ $staRow['pending'] }} staff)
                                 @elseif($staRow['scheduled'] > 0)
-                                    &#10007; 0/{{ $staRow['scheduled'] }} not reported
+                                    {{ $pendingSlotCnt }} shift belum input ({{ $staRow['pending'] }} staff)
                                 @else
-                                    &#10007; No report
+                                    Belum ada jadwal roster
                                 @endif
                             </div>
                         </button>
@@ -426,7 +487,7 @@
 
     {{-- Main Roster Check-in Card --}}
     <div class="mod-card la-loading-overlay" style="overflow:hidden;">
-        <div wire:loading.flex wire:target="workDate, stationFilter, divisionFilter, shiftFilter, search, setStationStatusFilter, selectStationCard, resetFilters" class="la-loading-bar" aria-live="polite">
+        <div wire:loading.flex wire:target="workDate, stationFilter, divisionFilter, shiftFilter, search, setStationStatusFilter, selectStationCard, openStationDetailModal, applyStationModalFilter, resetFilters" class="la-loading-bar" aria-live="polite">
             <span>Memuat data kehadiran...</span>
         </div>
         @if($rows->isEmpty())
@@ -686,6 +747,204 @@
                     <span wire:loading wire:target="clearVisibleAttendance">Menghapus...</span>
                 </button>
             @endif
+        </div>
+    @endif
+
+    {{-- STA Shift Detail & Warning Modal (Oversight Only) --}}
+    @if($showStationStatusPanel && !empty($detailModalData))
+        @php
+            $dm = $detailModalData;
+            $dmPending = $dm['pending_slots'] ?? [];
+            $dmHasAoc = (bool) ($dm['has_aoc_breakdown'] ?? false);
+        @endphp
+        <div
+            class="cbm-modal-overlay"
+            x-data="{
+                copied: false,
+                copyError: '',
+                copyReminder() {
+                    const box = this.$refs.reminderBox;
+                    if (!box) return;
+                    const text = box.value;
+                    this.copyError = '';
+                    const done = () => {
+                        this.copied = true;
+                        setTimeout(() => this.copied = false, 2200);
+                    };
+                    if (navigator.clipboard && window.isSecureContext) {
+                        navigator.clipboard.writeText(text).then(done).catch(() => {
+                            try {
+                                box.focus();
+                                box.select();
+                                document.execCommand('copy');
+                                done();
+                            } catch (e) {
+                                this.copyError = 'Gagal menyalin otomatis.';
+                            }
+                        });
+                    } else {
+                        try {
+                            box.focus();
+                            box.select();
+                            document.execCommand('copy');
+                            done();
+                        } catch (e) {
+                            this.copyError = 'Gagal menyalin otomatis.';
+                        }
+                    }
+                }
+            }"
+            wire:keydown.escape="closeStationDetailModal"
+            @click.self="$wire.closeStationDetailModal()"
+        >
+            <div class="cbm-modal-panel" style="max-width:780px;" role="dialog" aria-modal="true" aria-labelledby="la-sd-modal-title">
+                <div class="cbm-modal-header">
+                    <div>
+                        <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+                            <h3 id="la-sd-modal-title" class="cbm-modal-title">Status Input Daily Attendance — STA {{ $dm['code'] }}</h3>
+                            <span class="la-sd-badge la-sd-badge-{{ $dm['overall_status'] }}">
+                                <span class="la-sta-dot-sm la-dot-{{ $dm['overall_status'] }}"></span>
+                                {{ $dm['overall_label'] }}
+                            </span>
+                        </div>
+                        <p class="cbm-modal-subtitle">
+                            {{ $dm['name'] }} &middot; {{ $dateDisplay }} &middot; {{ $dm['recorded'] }}/{{ $dm['scheduled'] }} staff tercatat
+                        </p>
+                    </div>
+                    <button type="button" class="cbm-modal-close" wire:click="closeStationDetailModal" aria-label="Tutup modal">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <div class="cbm-modal-body" style="display:grid;gap:.85rem;">
+                    @if(!empty($dmPending))
+                        <div class="la-sd-alert">
+                            <strong>Perlu Peringatan ({{ count($dmPending) }} Shift):</strong>
+                            {{ collect($dmPending)->map(fn (array $ps): string => $ps['unit_label'].($ps['aoc'] ? " [{$ps['aoc']}]" : '')." {$ps['shift_short']} ({$ps['pending']} belum input)")->implode(' · ') }}
+                        </div>
+                    @elseif($dm['scheduled'] > 0)
+                        <div class="la-sd-ok">
+                            Semua unit &amp; shift terjadwal di STA {{ $dm['code'] }} sudah lengkap 100%.
+                        </div>
+                    @else
+                        <div style="padding:.7rem .9rem;border-radius:.75rem;background:var(--cbm-card-bg-subtle);border:1px solid var(--cbm-card-border);color:var(--cbm-text-muted);font-size:.8rem;">
+                            Belum ada jadwal roster kerja aktif di STA {{ $dm['code'] }} pada tanggal {{ $workDate }}.
+                        </div>
+                    @endif
+
+                    <div class="la-sd-table-scroll">
+                        <table class="mod-table" style="width:100%;border-collapse:collapse;font-size:.8rem;">
+                            <thead>
+                                <tr>
+                                    <th>UNIT</th>
+                                    @if($dmHasAoc)
+                                        <th>AOC</th>
+                                    @endif
+                                    <th>SHIFT</th>
+                                    <th style="text-align:right;">PROGRES</th>
+                                    <th>STATUS</th>
+                                    <th style="text-align:right;">AKSI</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($dm['units'] as $uRow)
+                                    @if(!empty($uRow['slots']))
+                                        @foreach($uRow['slots'] as $slIdx => $slot)
+                                            @php
+                                                $aocArg = ($slot['aoc'] !== null && $slot['aoc'] !== 'TANPA AOC') ? $slot['aoc'] : '';
+                                            @endphp
+                                            <tr wire:key="la-sd-{{ $dm['code'] }}-{{ $slot['unit'] }}-{{ $slot['aoc'] ?? 'all' }}-{{ $slot['shift_key'] }}-{{ $slIdx }}">
+                                                <td><span class="la-unit-badge">{{ $slot['unit_label'] }}</span></td>
+                                                @if($dmHasAoc)
+                                                    <td style="font-weight:700;">{{ $slot['aoc'] ?? '-' }}</td>
+                                                @endif
+                                                <td>
+                                                    <div style="font-weight:700;color:var(--cbm-text);">{{ $slot['shift_label'] }}</div>
+                                                    @if($slot['codes_label'] !== '')
+                                                        <div style="font-size:.71rem;color:var(--cbm-text-sub);">{{ $slot['codes_label'] }}</div>
+                                                    @endif
+                                                </td>
+                                                <td style="text-align:right;font-weight:700;white-space:nowrap;">
+                                                    {{ $slot['recorded'] }}/{{ $slot['scheduled'] }}
+                                                    @if($slot['pending'] > 0)
+                                                        <div style="font-size:.71rem;color:var(--cbm-text-sub);">{{ $slot['pending'] }} belum input</div>
+                                                    @endif
+                                                </td>
+                                                <td>
+                                                    <span class="la-sd-badge la-sd-badge-{{ $slot['status'] }}">
+                                                        <span class="la-sta-dot-sm la-dot-{{ $slot['status'] }}"></span>
+                                                        {{ $slot['status_label'] }}
+                                                    </span>
+                                                </td>
+                                                <td style="text-align:right;white-space:nowrap;">
+                                                    <button
+                                                        type="button"
+                                                        wire:click="applyStationModalFilter('{{ $dm['code'] }}', '{{ $slot['unit'] }}', '{{ $slot['shift_key'] }}', '{{ $aocArg }}')"
+                                                        class="mod-btn-outline"
+                                                        style="padding:.24rem .58rem;font-size:.72rem;"
+                                                    >
+                                                        Lihat di Tabel
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    @else
+                                        <tr wire:key="la-sd-{{ $dm['code'] }}-{{ $uRow['unit'] }}-noroster">
+                                            <td><span class="la-unit-badge">{{ $uRow['label'] }}</span></td>
+                                            @if($dmHasAoc)
+                                                <td>-</td>
+                                            @endif
+                                            <td style="color:var(--cbm-text-sub);">Tidak ada jadwal roster</td>
+                                            <td style="text-align:right;color:var(--cbm-text-sub);">0/0</td>
+                                            <td>
+                                                <span class="la-sd-badge la-sd-badge-no_roster">
+                                                    <span class="la-sta-dot-sm la-dot-no_roster"></span>
+                                                    No Roster
+                                                </span>
+                                            </td>
+                                            <td></td>
+                                        </tr>
+                                    @endif
+                                @empty
+                                    <tr>
+                                        <td colspan="{{ $dmHasAoc ? 6 : 5 }}" style="text-align:center;padding:1.25rem;color:var(--cbm-text-muted);">
+                                            Belum ada unit terjadwal di STA ini.
+                                        </td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+
+                    @if(!empty($dm['reminder_text']))
+                        <textarea x-ref="reminderBox" readonly aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;">{{ $dm['reminder_text'] }}</textarea>
+                        <div x-show="copyError" x-cloak style="font-size:.76rem;color:var(--cbm-status-danger-text);font-weight:700;" x-text="copyError"></div>
+                    @endif
+                </div>
+
+                <div class="cbm-modal-footer" style="justify-content:space-between;flex-wrap:wrap;gap:.5rem;">
+                    <button
+                        type="button"
+                        wire:click="applyStationModalFilter('{{ $dm['code'] }}')"
+                        class="mod-btn-outline"
+                    >
+                        Filter Tabel ke STA {{ $dm['code'] }}
+                    </button>
+                    <div style="display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;">
+                        @if(!empty($dmPending))
+                            <button
+                                type="button"
+                                class="la-wa-btn"
+                                x-on:click="copyReminder()"
+                            >
+                                <span x-show="!copied">Salin Peringatan WA</span>
+                                <span x-show="copied" x-cloak>Tersalin &#10003;</span>
+                            </button>
+                        @endif
+                        <button type="button" wire:click="closeStationDetailModal" class="mod-btn-outline">Tutup</button>
+                    </div>
+                </div>
+            </div>
         </div>
     @endif
 

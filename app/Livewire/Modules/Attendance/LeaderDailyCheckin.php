@@ -74,8 +74,10 @@ class LeaderDailyCheckin extends Component
     #[Url(as: 'q')]
     public string $search = '';
 
-    /** Filter for STA status cards: all | reported | missing */
+    /** Filter for STA status cards: all | complete | partial | missing | reported */
     public string $stationStatusFilter = 'all';
+
+    public string $detailModalStation = '';
 
     /** @var array<int, string> */
     public array $notes = [];
@@ -119,6 +121,35 @@ class LeaderDailyCheckin extends Component
             || ModulePermissionService::canView($user, 'jobs')
             || ModulePermissionService::canView($user, 'roster')
             || ModulePermissionService::canView($user, 'attendance');
+    }
+
+    /**
+     * Strict oversight-only gate for the Station Report Status grid & shift reminder modal.
+     * Single-station and multi-station Leaders (Leader CBM / Leader AIEC) only input attendance.
+     */
+    public static function canViewStationStatusOverview(?User $user): bool
+    {
+        if (! $user || strtolower(trim((string) $user->status)) === 'inactive') {
+            return false;
+        }
+
+        if ($user->hasRole(RoleHelper::SUPER_ADMIN)) {
+            return true;
+        }
+
+        $oversightRoles = array_values(array_unique(array_merge(
+            RoleHelper::GENERAL_SCOPE_ROLES,
+            RoleHelper::KORHUB_ROLES,
+            RoleHelper::ALL_PIC,
+            RoleHelper::CBM_PIC_ROLES,
+            RoleHelper::NATIONAL_ADMIN_ROLES,
+            [
+                RoleHelper::PIC_CBM_DEVELOPMENT,
+                RoleHelper::ADMIN_CGK,
+            ]
+        )));
+
+        return $user->hasAnyRole($oversightRoles);
     }
 
     /**
@@ -893,6 +924,7 @@ class LeaderDailyCheckin extends Component
         $this->shiftFilter = '';
         $this->search = '';
         $this->stationStatusFilter = 'all';
+        $this->detailModalStation = '';
         $this->resetPage();
     }
 
@@ -1092,7 +1124,8 @@ class LeaderDailyCheckin extends Component
         string $dateStr,
         ?array $leaderScope = null,
         bool $ignoreStationFilter = false,
-        bool $ignoreSearch = false
+        bool $ignoreSearch = false,
+        bool $ignoreViewFilters = false
     ): Collection {
         $allowedStations = self::allowedStationsFor($user);
         $allowedDivisions = self::allowedDivisionsFor($user);
@@ -1186,14 +1219,14 @@ class LeaderDailyCheckin extends Component
                 });
         }
 
-        $selectedDiv = strtolower(trim($this->divisionFilter));
-        $selectedShift = strtoupper(trim($this->shiftFilter));
+        $selectedDiv = $ignoreViewFilters ? '' : strtolower(trim($this->divisionFilter));
+        $selectedShift = $ignoreViewFilters ? '' : strtoupper(trim($this->shiftFilter));
         $lockedAoc = self::allowedAocFor($user);
-        $effectiveAoc = $lockedAoc ?? strtoupper(trim($this->aocFilter));
+        $effectiveAoc = $lockedAoc ?? ($ignoreViewFilters ? '' : strtoupper(trim($this->aocFilter)));
         if ($effectiveAoc !== '' && ! in_array($effectiveAoc, Employee::AIEC_CGK_AOCS, true)) {
             $effectiveAoc = '';
         }
-        $searchLower = $ignoreSearch ? '' : mb_strtolower(trim($this->search));
+        $searchLower = ($ignoreSearch || $ignoreViewFilters) ? '' : mb_strtolower(trim($this->search));
         $allowedShifts = $leaderScope['allowed_shifts'];
 
         return $entries->map(function (RosterEntry $entry) use ($employees, $shiftCodes, $records, $dateStr): ?array {
@@ -1239,11 +1272,11 @@ class LeaderDailyCheckin extends Component
                 'notes' => (string) ($rec?->notes ?? ''),
                 'source' => (string) ($rec?->source ?? ''),
             ];
-        })->filter()->filter(function (array $row) use ($allowedStations, $selectedSta, $ignoreStationFilter, $allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $effectiveAoc, $searchLower): bool {
+        })->filter()->filter(function (array $row) use ($allowedStations, $selectedSta, $ignoreStationFilter, $ignoreViewFilters, $allowedDivisions, $allowedShifts, $selectedDiv, $selectedShift, $effectiveAoc, $searchLower): bool {
             if (is_array($allowedStations) && ! in_array($row['station'], $allowedStations, true)) {
                 return false;
             }
-            if (! $ignoreStationFilter && $selectedSta !== '' && $row['station'] !== $selectedSta) {
+            if (! $ignoreStationFilter && ! $ignoreViewFilters && $selectedSta !== '' && $row['station'] !== $selectedSta) {
                 return false;
             }
             if (! in_array($row['unit'], $allowedDivisions, true)) {
@@ -1537,7 +1570,67 @@ class LeaderDailyCheckin extends Component
 
     public function setStationStatusFilter(string $filter): void
     {
-        $this->stationStatusFilter = in_array($filter, ['all', 'reported', 'missing'], true) ? $filter : 'all';
+        abort_unless(self::canViewStationStatusOverview(auth()->user()), 403);
+
+        $this->stationStatusFilter = in_array($filter, ['all', 'complete', 'partial', 'missing', 'reported'], true) ? $filter : 'all';
+    }
+
+    public function openStationDetailModal(string $station): void
+    {
+        $user = auth()->user();
+        abort_unless(self::canViewStationStatusOverview($user), 403);
+
+        $sta = strtoupper(trim($station));
+        $allowedStations = self::allowedStationsFor($user);
+        if ($sta === '' || (is_array($allowedStations) && ! in_array($sta, $allowedStations, true))) {
+            abort(403);
+        }
+
+        $this->detailModalStation = $sta;
+    }
+
+    public function closeStationDetailModal(): void
+    {
+        $this->detailModalStation = '';
+    }
+
+    public function applyStationModalFilter(string $station, ?string $unit = null, ?string $shift = null, ?string $aoc = null): void
+    {
+        $user = auth()->user();
+        abort_unless(self::canViewStationStatusOverview($user), 403);
+
+        $sta = strtoupper(trim($station));
+        $allowedStations = self::allowedStationsFor($user);
+        $allowedDivisions = self::allowedDivisionsFor($user);
+        $lockedAoc = self::allowedAocFor($user);
+
+        if ($sta !== '' && (is_array($allowedStations) && ! in_array($sta, $allowedStations, true))) {
+            abort(403);
+        }
+
+        $this->stationFilter = $sta;
+
+        $unitClean = strtolower(trim((string) ($unit ?? '')));
+        if ($unitClean !== '' && in_array($unitClean, $allowedDivisions, true)) {
+            $this->divisionFilter = $unitClean;
+        } elseif ($unit === null || $unit === '') {
+            $this->divisionFilter = count($allowedDivisions) === 1 ? $allowedDivisions[0] : '';
+        }
+
+        $shiftClean = strtoupper(trim((string) ($shift ?? '')));
+        $this->shiftFilter = in_array($shiftClean, ['', 'DAY', 'PAGI', 'SIANG', 'MALAM'], true) ? $shiftClean : '';
+
+        if ($lockedAoc !== null) {
+            $this->aocFilter = $lockedAoc;
+        } elseif ($sta === 'CGK' && $unitClean === 'aiec') {
+            $aocClean = strtoupper(trim((string) ($aoc ?? '')));
+            $this->aocFilter = in_array($aocClean, Employee::AIEC_CGK_AOCS, true) ? $aocClean : '';
+        } else {
+            $this->aocFilter = '';
+        }
+
+        $this->detailModalStation = '';
+        $this->resetPage();
     }
 
     public function selectStationCard(string $station): void
@@ -1561,40 +1654,25 @@ class LeaderDailyCheckin extends Component
     }
 
     /**
-     * Build Reporting-Hub style per-station red/green report status cards.
+     * Build oversight per-station white cards with per-unit status dots (complete/partial/missing)
+     * and 2-shift (+ AIEC CGK AOC × shift) breakdown for warning modal & WhatsApp reminder.
      *
-     * @param  Collection<int, array<string, mixed>>  $scopeRows
+     * @param  Collection<int, array<string, mixed>>  $oversightRows
      * @param  array<int, string>|null  $allowedStations
      * @param  array<int, string>  $allowedDivisions
-     * @return array{
-     *     date: string,
-     *     total_stations: int,
-     *     reported_count: int,
-     *     missing_count: int,
-     *     stations: array<int, array{
-     *         code: string,
-     *         name: string,
-     *         mp_count: int,
-     *         scheduled: int,
-     *         recorded: int,
-     *         pending: int,
-     *         has_report: bool,
-     *         is_complete: bool,
-     *         summary_title: string
-     *     }>,
-     *     filtered_stations: array<int, array<string, mixed>>
-     * }
+     * @return array<string, mixed>
      */
-    private function buildStationStatusData(Collection $scopeRows, ?array $allowedStations, array $allowedDivisions, string $dateStr): array
+    private function buildStationStatusData(Collection $oversightRows, ?array $allowedStations, array $allowedDivisions, string $dateStr): array
     {
-        $activeDivisions = ($this->divisionFilter !== '' && in_array($this->divisionFilter, $allowedDivisions, true))
-            ? [$this->divisionFilter]
-            : $allowedDivisions;
+        $unitOrder = array_values(array_intersect(['cbm', 'aiec', 'painting'], $allowedDivisions));
+        if ($unitOrder === []) {
+            $unitOrder = $allowedDivisions;
+        }
 
         $statusService = app(ReportingStationStatusService::class);
         $stationMeta = [];
 
-        foreach ($activeDivisions as $div) {
+        foreach ($unitOrder as $div) {
             foreach ($statusService->stationsWithManpower($div, $allowedStations) as $sta) {
                 $code = strtoupper(trim((string) $sta['code']));
                 if ($code === '') {
@@ -1605,9 +1683,11 @@ class LeaderDailyCheckin extends Component
                         'code' => $code,
                         'name' => trim((string) ($sta['name'] ?? '')) ?: $code,
                         'mp_count' => (int) ($sta['mp_count'] ?? 0),
+                        'configured_units' => [$div => true],
                     ];
                 } else {
                     $stationMeta[$code]['mp_count'] += (int) ($sta['mp_count'] ?? 0);
+                    $stationMeta[$code]['configured_units'][$div] = true;
                     if ($stationMeta[$code]['name'] === $code && trim((string) ($sta['name'] ?? '')) !== '') {
                         $stationMeta[$code]['name'] = trim((string) $sta['name']);
                     }
@@ -1615,8 +1695,9 @@ class LeaderDailyCheckin extends Component
             }
         }
 
-        foreach ($scopeRows as $row) {
+        foreach ($oversightRows as $row) {
             $code = strtoupper(trim((string) ($row['station'] ?? '')));
+            $unitKey = strtolower(trim((string) ($row['unit'] ?? '')));
             if ($code === '') {
                 continue;
             }
@@ -1628,14 +1709,32 @@ class LeaderDailyCheckin extends Component
                     'code' => $code,
                     'name' => $code,
                     'mp_count' => 0,
+                    'configured_units' => [],
                 ];
+            }
+            if ($unitKey !== '' && in_array($unitKey, $unitOrder, true)) {
+                $stationMeta[$code]['configured_units'][$unitKey] = true;
             }
         }
 
-        $rowsByStation = $scopeRows->groupBy(static fn (array $r): string => strtoupper(trim((string) ($r['station'] ?? ''))));
+        $rowsByStation = $oversightRows->groupBy(static fn (array $r): string => strtoupper(trim((string) ($r['station'] ?? ''))));
+        $shiftDefs = [
+            'DAY' => [
+                'label' => 'Shift 1 · Day (Pagi–Siang)',
+                'short' => 'Day (Pagi–Siang)',
+                'matches' => static fn (array $r): bool => in_array($r['shift'], ['PAGI', 'SIANG'], true),
+            ],
+            'MALAM' => [
+                'label' => 'Shift 2 · Night (Malam)',
+                'short' => 'Night (Malam)',
+                'matches' => static fn (array $r): bool => $r['shift'] === 'MALAM',
+            ],
+        ];
+        $dateLabelId = Carbon::parse($dateStr)->locale('id')->translatedFormat('l, d F Y');
 
         $stations = [];
-        $reportedCount = 0;
+        $completeCount = 0;
+        $partialCount = 0;
         $missingCount = 0;
 
         foreach ($stationMeta as $code => $meta) {
@@ -1643,19 +1742,140 @@ class LeaderDailyCheckin extends Component
             $scheduled = $staRows->count();
             $recorded = $staRows->where('status_code', '!=', '')->count();
             $pending = $scheduled - $recorded;
-            $hasReport = $recorded > 0;
-            $isComplete = $scheduled > 0 && $pending === 0;
 
-            $hCount = $staRows->where('status_code', 'H')->count();
-            $sCount = $staRows->where('status_code', 'S')->count();
-            $spdCount = $staRows->where('status_code', 'SPD')->count();
-            $asmCount = $staRows->where('status_code', 'ASM')->count();
-            $cCount = $staRows->where('status_code', 'C')->count();
+            $overallStatus = match (true) {
+                $scheduled > 0 && $pending === 0 => 'complete',
+                $scheduled > 0 && $recorded > 0 && $pending > 0 => 'partial',
+                default => 'missing',
+            };
 
-            if ($hasReport) {
-                $reportedCount++;
+            if ($overallStatus === 'complete') {
+                $completeCount++;
+            } elseif ($overallStatus === 'partial') {
+                $partialCount++;
             } else {
                 $missingCount++;
+            }
+
+            $units = [];
+            $pendingSlots = [];
+            $hasAocBreakdown = false;
+
+            foreach ($unitOrder as $div) {
+                $unitRows = $staRows->where('unit', $div)->values();
+                if (! isset($meta['configured_units'][$div]) && $unitRows->isEmpty()) {
+                    continue;
+                }
+
+                $unitLabel = self::DIVISION_LABELS[$div] ?? strtoupper($div);
+                $uScheduled = $unitRows->count();
+                $uRecorded = $unitRows->where('status_code', '!=', '')->count();
+                $uPending = $uScheduled - $uRecorded;
+
+                $uStatus = match (true) {
+                    $uScheduled === 0 => 'no_roster',
+                    $uPending === 0 => 'complete',
+                    $uRecorded > 0 => 'partial',
+                    default => 'missing',
+                };
+
+                $slots = [];
+                if ($code === 'CGK' && $div === 'aiec' && $uScheduled > 0) {
+                    $hasAocBreakdown = true;
+                    $groupedByAoc = $unitRows->groupBy(static function (array $r): string {
+                        $aocVal = strtoupper(trim((string) ($r['aoc'] ?? '')));
+
+                        return in_array($aocVal, Employee::AIEC_CGK_AOCS, true) ? $aocVal : 'TANPA AOC';
+                    });
+
+                    $aocOrder = array_merge(Employee::AIEC_CGK_AOCS, ['TANPA AOC']);
+                    foreach ($aocOrder as $aocKey) {
+                        $aocRows = $groupedByAoc->get($aocKey);
+                        if (! $aocRows || $aocRows->isEmpty()) {
+                            continue;
+                        }
+                        foreach ($shiftDefs as $shiftKey => $def) {
+                            $slotRows = $aocRows->filter($def['matches'])->values();
+                            if ($slotRows->isEmpty()) {
+                                continue;
+                            }
+                            $slotData = $this->buildShiftSlot($div, $unitLabel, $aocKey, $shiftKey, $def['label'], $def['short'], $slotRows);
+                            $slots[] = $slotData;
+                            if ($slotData['pending'] > 0) {
+                                $pendingSlots[] = $slotData;
+                            }
+                        }
+                    }
+                } elseif ($uScheduled > 0) {
+                    foreach ($shiftDefs as $shiftKey => $def) {
+                        $slotRows = $unitRows->filter($def['matches'])->values();
+                        if ($slotRows->isEmpty()) {
+                            continue;
+                        }
+                        $slotData = $this->buildShiftSlot($div, $unitLabel, null, $shiftKey, $def['label'], $def['short'], $slotRows);
+                        $slots[] = $slotData;
+                        if ($slotData['pending'] > 0) {
+                            $pendingSlots[] = $slotData;
+                        }
+                    }
+                }
+
+                $units[] = [
+                    'unit' => $div,
+                    'label' => $unitLabel,
+                    'scheduled' => $uScheduled,
+                    'recorded' => $uRecorded,
+                    'pending' => $uPending,
+                    'status' => $uStatus,
+                    'status_label' => match ($uStatus) {
+                        'complete' => 'Lengkap',
+                        'partial' => 'Sebagian',
+                        'missing' => 'Belum Input',
+                        default => 'No Roster',
+                    },
+                    'slots' => $slots,
+                ];
+            }
+
+            $unitRank = array_flip(['cbm', 'aiec', 'painting']);
+            $aocRank = array_flip(array_merge(Employee::AIEC_CGK_AOCS, ['TANPA AOC']));
+            usort($pendingSlots, static function (array $a, array $b) use ($unitRank, $aocRank): int {
+                $sa = $a['status'] === 'missing' ? 0 : 1;
+                $sb = $b['status'] === 'missing' ? 0 : 1;
+                if ($sa !== $sb) {
+                    return $sa <=> $sb;
+                }
+                $ua = $unitRank[$a['unit']] ?? 99;
+                $ub = $unitRank[$b['unit']] ?? 99;
+                if ($ua !== $ub) {
+                    return $ua <=> $ub;
+                }
+                $aa = $a['aoc'] !== null ? ($aocRank[$a['aoc']] ?? 99) : -1;
+                $ab = $b['aoc'] !== null ? ($aocRank[$b['aoc']] ?? 99) : -1;
+                if ($aa !== $ab) {
+                    return $aa <=> $ab;
+                }
+
+                return ($a['shift_key'] === 'DAY' ? 0 : 1) <=> ($b['shift_key'] === 'DAY' ? 0 : 1);
+            });
+
+            $reminderText = '';
+            if ($pendingSlots !== []) {
+                $lines = [
+                    '[REMINDER DAILY ATTENDANCE]',
+                    "STA: {$code}",
+                    "Tanggal: {$dateLabelId}",
+                    '',
+                    'Mohon segera melengkapi input Daily Attendance untuk shift berikut:',
+                ];
+                foreach ($pendingSlots as $i => $ps) {
+                    $num = $i + 1;
+                    $aocTag = $ps['aoc'] !== null ? " [{$ps['aoc']}]" : '';
+                    $lines[] = "{$num}. {$ps['unit_label']}{$aocTag} — {$ps['shift_short']}: {$ps['recorded']}/{$ps['scheduled']} tercatat ({$ps['pending']} belum input)";
+                }
+                $lines[] = '';
+                $lines[] = 'Terima kasih.';
+                $reminderText = implode("\n", $lines);
             }
 
             $stations[] = [
@@ -1665,10 +1885,20 @@ class LeaderDailyCheckin extends Component
                 'scheduled' => $scheduled,
                 'recorded' => $recorded,
                 'pending' => $pending,
-                'has_report' => $hasReport,
-                'is_complete' => $isComplete,
+                'has_report' => $recorded > 0,
+                'is_complete' => $overallStatus === 'complete',
+                'overall_status' => $overallStatus,
+                'overall_label' => match ($overallStatus) {
+                    'complete' => 'Lengkap',
+                    'partial' => 'Sebagian',
+                    default => 'Belum Input',
+                },
+                'units' => $units,
+                'pending_slots' => $pendingSlots,
+                'has_aoc_breakdown' => $hasAocBreakdown,
+                'reminder_text' => $reminderText,
                 'summary_title' => $scheduled > 0
-                    ? "{$meta['name']} — {$recorded}/{$scheduled} recorded (H: {$hCount}, S: {$sCount}, SPD: {$spdCount}, ASM: {$asmCount}, C: {$cCount}, Pending: {$pending})"
+                    ? "{$meta['name']} — {$recorded}/{$scheduled} recorded ({$pending} pending)"
                     : "{$meta['name']} — No working roster scheduled on {$dateStr}",
             ];
         }
@@ -1689,18 +1919,73 @@ class LeaderDailyCheckin extends Component
         });
 
         $filteredStations = match ($this->stationStatusFilter) {
-            'reported' => array_filter($stations, static fn (array $s): bool => $s['has_report'] === true),
-            'missing' => array_filter($stations, static fn (array $s): bool => $s['has_report'] === false),
+            'complete' => array_filter($stations, static fn (array $s): bool => $s['overall_status'] === 'complete'),
+            'partial' => array_filter($stations, static fn (array $s): bool => $s['overall_status'] === 'partial'),
+            'missing' => array_filter($stations, static fn (array $s): bool => $s['overall_status'] === 'missing'),
+            'reported' => array_filter($stations, static fn (array $s): bool => in_array($s['overall_status'], ['complete', 'partial'], true)),
             default => $stations,
         };
 
         return [
             'date' => $dateStr,
             'total_stations' => count($stations),
-            'reported_count' => $reportedCount,
+            'complete_count' => $completeCount,
+            'partial_count' => $partialCount,
+            'reported_count' => $completeCount + $partialCount,
             'missing_count' => $missingCount,
             'stations' => $stations,
             'filtered_stations' => array_values($filteredStations),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, array<string, mixed>>  $slotRows
+     * @return array<string, mixed>
+     */
+    private function buildShiftSlot(
+        string $unit,
+        string $unitLabel,
+        ?string $aoc,
+        string $shiftKey,
+        string $shiftLabel,
+        string $shiftShort,
+        Collection $slotRows
+    ): array {
+        $scheduled = $slotRows->count();
+        $recorded = $slotRows->where('status_code', '!=', '')->count();
+        $pending = $scheduled - $recorded;
+        $pct = $scheduled > 0 ? round(($recorded / $scheduled) * 100, 1) : 0.0;
+        $status = match (true) {
+            $pending === 0 => 'complete',
+            $recorded > 0 => 'partial',
+            default => 'missing',
+        };
+        $codes = $slotRows->pluck('shift_code')
+            ->map(static fn ($c): string => strtoupper(trim((string) $c)))
+            ->filter(static fn (string $c): bool => $c !== '' && $c !== '-')
+            ->unique()
+            ->sort()
+            ->values()
+            ->all();
+
+        return [
+            'unit' => $unit,
+            'unit_label' => $unitLabel,
+            'aoc' => $aoc,
+            'shift_key' => $shiftKey,
+            'shift_label' => $shiftLabel,
+            'shift_short' => $shiftShort,
+            'codes_label' => implode(', ', $codes),
+            'scheduled' => $scheduled,
+            'recorded' => $recorded,
+            'pending' => $pending,
+            'completion_pct' => $pct,
+            'status' => $status,
+            'status_label' => match ($status) {
+                'complete' => 'Lengkap',
+                'partial' => 'Sebagian',
+                default => 'Belum Input',
+            },
         ];
     }
 
@@ -1716,7 +2001,67 @@ class LeaderDailyCheckin extends Component
         }
         $leaderShiftScope = self::resolveLeaderShiftScope($user, $dateStr);
 
-        $scopeRows = $this->buildRows($user, $dateStr, $leaderShiftScope, ignoreStationFilter: true, ignoreSearch: true);
+        $canViewStationOverview = self::canViewStationStatusOverview($user);
+        $showStationStatusPanel = $canViewStationOverview && ($allowedStations === null || count($allowedStations) > 0);
+
+        if ($showStationStatusPanel) {
+            $allOversightRows = $this->buildRows(
+                $user,
+                $dateStr,
+                $leaderShiftScope,
+                ignoreStationFilter: true,
+                ignoreSearch: true,
+                ignoreViewFilters: true
+            );
+
+            $selectedDiv = strtolower(trim($this->divisionFilter));
+            $selectedShift = strtoupper(trim($this->shiftFilter));
+            $effectiveAoc = $lockedAoc ?? strtoupper(trim($this->aocFilter));
+            if ($effectiveAoc !== '' && ! in_array($effectiveAoc, Employee::AIEC_CGK_AOCS, true)) {
+                $effectiveAoc = '';
+            }
+
+            $scopeRows = $allOversightRows->filter(static function (array $row) use ($selectedDiv, $selectedShift, $effectiveAoc): bool {
+                if ($selectedDiv !== '' && $row['unit'] !== $selectedDiv) {
+                    return false;
+                }
+                if ($effectiveAoc !== '' && (
+                    $row['station'] !== 'CGK'
+                    || $row['unit'] !== 'aiec'
+                    || strtoupper((string) ($row['aoc'] ?? '')) !== $effectiveAoc
+                )) {
+                    return false;
+                }
+                if ($selectedShift === 'DAY' && ! in_array($row['shift'], ['PAGI', 'SIANG'], true)) {
+                    return false;
+                }
+                if (in_array($selectedShift, ['PAGI', 'SIANG', 'MALAM'], true) && $row['shift'] !== $selectedShift) {
+                    return false;
+                }
+
+                return true;
+            })->values();
+
+            $stationStatus = $this->buildStationStatusData($allOversightRows, $allowedStations, $allowedDivisions, $dateStr);
+            $detailModalData = null;
+            if ($this->detailModalStation !== '') {
+                $targetSta = strtoupper(trim($this->detailModalStation));
+                foreach ($stationStatus['stations'] as $stRow) {
+                    if ($stRow['code'] === $targetSta) {
+                        $detailModalData = $stRow;
+                        break;
+                    }
+                }
+                if ($detailModalData === null) {
+                    $this->detailModalStation = '';
+                }
+            }
+        } else {
+            $scopeRows = $this->buildRows($user, $dateStr, $leaderShiftScope, ignoreStationFilter: true, ignoreSearch: true);
+            $stationStatus = null;
+            $detailModalData = null;
+            $this->detailModalStation = '';
+        }
 
         $selectedSta = strtoupper(trim($this->stationFilter));
         $searchLower = mb_strtolower(trim($this->search));
@@ -1739,14 +2084,11 @@ class LeaderDailyCheckin extends Component
         }
 
         $complianceRows = self::buildComplianceRows($scopeRows, $dateStr);
-        $showCompliancePanel = count($complianceRows) > 1
+        $showCompliancePanel = $canViewStationOverview && (
+            count($complianceRows) > 1
             || $allowedStations === null
-            || (is_array($allowedStations) && count($allowedStations) > 1);
-
-        $showStationStatusPanel = $allowedStations === null || count($allowedStations) > 1;
-        $stationStatus = $showStationStatusPanel
-            ? $this->buildStationStatusData($scopeRows, $allowedStations, $allowedDivisions, $dateStr)
-            : null;
+            || (is_array($allowedStations) && count($allowedStations) > 1)
+        );
 
         $pagedRows = ScrollPaginator::fromCollection($rows, 40);
 
@@ -1798,6 +2140,7 @@ class LeaderDailyCheckin extends Component
             'showCompliancePanel' => $showCompliancePanel,
             'stationStatus' => $stationStatus,
             'showStationStatusPanel' => $showStationStatusPanel,
+            'detailModalData' => $detailModalData,
             'summary' => $summary,
             'statusOptions' => self::STATUS_OPTIONS,
             'allowedStations' => $allowedStations,

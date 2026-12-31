@@ -47,6 +47,8 @@ class LeaderDailyCheckin extends Component
         'painting' => 'Painting',
     ];
 
+    public const AOC_NONE = 'NONE';
+
     /** @var array<int, string> */
     private const NON_WORKING_CODES = [
         'OFF', 'C', 'CT', 'CUTI', 'AL', 'LEAVE',
@@ -549,9 +551,35 @@ class LeaderDailyCheckin extends Component
         $lockedAoc = self::allowedAocFor($user);
         if ($lockedAoc !== null) {
             $this->aocFilter = $lockedAoc;
-        } elseif ($this->aocFilter !== '' && ! in_array(strtoupper(trim($this->aocFilter)), Employee::AIEC_CGK_AOCS, true)) {
+        } elseif ($this->aocFilter !== '' && ! self::isValidAocFilter(strtoupper(trim($this->aocFilter)))) {
             $this->aocFilter = '';
         }
+    }
+
+    private static function isValidAocFilter(string $value): bool
+    {
+        return in_array($value, array_merge(Employee::AIEC_CGK_AOCS, [self::AOC_NONE]), true);
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     */
+    private static function matchesAocFilterRow(array $row, string $effectiveAoc): bool
+    {
+        if ($effectiveAoc === '') {
+            return true;
+        }
+
+        if (($row['station'] ?? '') !== 'CGK' || ($row['unit'] ?? '') !== 'aiec') {
+            return false;
+        }
+
+        $rowAoc = strtoupper(trim((string) ($row['aoc'] ?? '')));
+        if ($effectiveAoc === self::AOC_NONE) {
+            return ! in_array($rowAoc, Employee::AIEC_CGK_AOCS, true);
+        }
+
+        return $rowAoc === $effectiveAoc;
     }
 
     public function updatedWorkDate(): void
@@ -579,7 +607,7 @@ class LeaderDailyCheckin extends Component
             $this->aocFilter = $lockedAoc;
         } else {
             $clean = strtoupper(trim($this->aocFilter));
-            $this->aocFilter = in_array($clean, Employee::AIEC_CGK_AOCS, true) ? $clean : '';
+            $this->aocFilter = self::isValidAocFilter($clean) ? $clean : '';
         }
         $this->resetPage();
     }
@@ -1223,7 +1251,7 @@ class LeaderDailyCheckin extends Component
         $selectedShift = $ignoreViewFilters ? '' : strtoupper(trim($this->shiftFilter));
         $lockedAoc = self::allowedAocFor($user);
         $effectiveAoc = $lockedAoc ?? ($ignoreViewFilters ? '' : strtoupper(trim($this->aocFilter)));
-        if ($effectiveAoc !== '' && ! in_array($effectiveAoc, Employee::AIEC_CGK_AOCS, true)) {
+        if ($effectiveAoc !== '' && ! self::isValidAocFilter($effectiveAoc)) {
             $effectiveAoc = '';
         }
         $searchLower = ($ignoreSearch || $ignoreViewFilters) ? '' : mb_strtolower(trim($this->search));
@@ -1282,14 +1310,8 @@ class LeaderDailyCheckin extends Component
             if (! in_array($row['unit'], $allowedDivisions, true)) {
                 return false;
             }
-            if ($effectiveAoc !== '') {
-                if (
-                    $row['station'] !== 'CGK'
-                    || $row['unit'] !== 'aiec'
-                    || strtoupper((string) ($row['aoc'] ?? '')) !== $effectiveAoc
-                ) {
-                    return false;
-                }
+            if (! self::matchesAocFilterRow($row, $effectiveAoc)) {
+                return false;
             }
             if (is_array($allowedShifts) && ! in_array($row['shift'], $allowedShifts, true)) {
                 return false;
@@ -1624,13 +1646,15 @@ class LeaderDailyCheckin extends Component
             $this->aocFilter = $lockedAoc;
         } elseif ($sta === 'CGK' && $unitClean === 'aiec') {
             $aocClean = strtoupper(trim((string) ($aoc ?? '')));
-            $this->aocFilter = in_array($aocClean, Employee::AIEC_CGK_AOCS, true) ? $aocClean : '';
+            $this->aocFilter = self::isValidAocFilter($aocClean) ? $aocClean : '';
         } else {
             $this->aocFilter = '';
         }
 
+        $this->search = '';
         $this->detailModalStation = '';
         $this->resetPage();
+        $this->dispatch('la-scroll-to-table');
     }
 
     public function selectStationCard(string $station): void
@@ -2017,7 +2041,7 @@ class LeaderDailyCheckin extends Component
             $selectedDiv = strtolower(trim($this->divisionFilter));
             $selectedShift = strtoupper(trim($this->shiftFilter));
             $effectiveAoc = $lockedAoc ?? strtoupper(trim($this->aocFilter));
-            if ($effectiveAoc !== '' && ! in_array($effectiveAoc, Employee::AIEC_CGK_AOCS, true)) {
+            if ($effectiveAoc !== '' && ! self::isValidAocFilter($effectiveAoc)) {
                 $effectiveAoc = '';
             }
 
@@ -2025,11 +2049,7 @@ class LeaderDailyCheckin extends Component
                 if ($selectedDiv !== '' && $row['unit'] !== $selectedDiv) {
                     return false;
                 }
-                if ($effectiveAoc !== '' && (
-                    $row['station'] !== 'CGK'
-                    || $row['unit'] !== 'aiec'
-                    || strtoupper((string) ($row['aoc'] ?? '')) !== $effectiveAoc
-                )) {
+                if (! self::matchesAocFilterRow($row, $effectiveAoc)) {
                     return false;
                 }
                 if ($selectedShift === 'DAY' && ! in_array($row['shift'], ['PAGI', 'SIANG'], true)) {

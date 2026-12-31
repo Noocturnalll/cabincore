@@ -449,6 +449,8 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
         Employee::where('nik', 'G_CA1')->update(['aoc' => 'JT']);
         $this->seedRosterPerson('G_CA2', 'CGK AIEC JT Night', 'CGK', 'AIEC', $this->divAiec, 'MALAM', 'M40');
         Employee::where('nik', 'G_CA2')->update(['aoc' => 'JT']);
+        $this->seedRosterPerson('G_CA_NO_AOC', 'CGK AIEC Tanpa AOC', 'CGK', 'AIEC', $this->divAiec, 'PAGI', 'P40');
+        Employee::where('nik', 'G_CA_NO_AOC')->update(['aoc' => null]);
         $this->seedRosterPerson('G_CP1', 'CGK Paint Day', 'CGK', 'PAINTING', $this->divPainting, 'PAGI', 'P40');
 
         // DPS: CBM Day 0/1 -> missing (red)
@@ -502,10 +504,24 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
             ->assertSee('Shift 1 · Day (Pagi–Siang)')
             ->assertSee('AIEC')
             ->assertSee('JT')
+            ->assertSee('TANPA AOC')
             ->assertSee('Painting')
             ->assertSee('Salin Peringatan WA')
             ->assertSee('[REMINDER DAILY ATTENDANCE]')
             ->assertSee('AIEC [JT] — Night (Malam): 0/1 tercatat (1 belum input)');
+
+        // Apply targeted filter for TANPA AOC slot -> clears stale search, sets AOC_NONE, dispatches scroll event, shows only Tanpa AOC rows
+        $component->set('search', 'stale-term')
+            ->call('applyStationModalFilter', 'CGK', 'aiec', 'DAY', LeaderDailyCheckin::AOC_NONE)
+            ->assertSet('stationFilter', 'CGK')
+            ->assertSet('divisionFilter', 'aiec')
+            ->assertSet('shiftFilter', 'DAY')
+            ->assertSet('aocFilter', LeaderDailyCheckin::AOC_NONE)
+            ->assertSet('search', '')
+            ->assertSet('detailModalStation', '')
+            ->assertDispatched('la-scroll-to-table')
+            ->assertSee('CGK AIEC Tanpa AOC')
+            ->assertDontSee('CGK AIEC JT Day');
 
         // Apply targeted filter from inside modal -> filters main table to CGK AIEC Night JT and closes modal
         $component->call('applyStationModalFilter', 'CGK', 'aiec', 'MALAM', 'JT')
@@ -514,6 +530,7 @@ class LeaderDailyAttendanceCheckinTest extends TestCase
             ->assertSet('shiftFilter', 'MALAM')
             ->assertSet('aocFilter', 'JT')
             ->assertSet('detailModalStation', '')
+            ->assertDispatched('la-scroll-to-table')
             ->assertSee('CGK AIEC JT Night')
             ->assertDontSee('CGK CBM Day')
             ->assertDontSee('SUB CBM Day');

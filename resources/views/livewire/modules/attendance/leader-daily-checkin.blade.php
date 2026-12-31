@@ -1,4 +1,8 @@
-<div class="cbm-page-container">
+<div
+    class="cbm-page-container"
+    x-data
+    x-on:la-scroll-to-table.window="$nextTick(() => { const el = document.getElementById('la-attendance-table-section'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); })"
+>
     <style>
         .la-summary { display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:.6rem; margin-bottom:1rem; }
         .la-stat { background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); border-radius:.95rem; padding:.8rem .95rem; color:var(--cbm-text); }
@@ -12,7 +16,7 @@
         .la-stat-navy .la-stat-label, .la-stat-navy .la-stat-val { color:var(--cbm-status-danger-text); }
         .la-stat-porcelain { background:var(--cbm-status-warning-bg); border-color:rgba(245,158,11,.28); color:var(--cbm-status-warning-text); }
         .la-stat-porcelain .la-stat-label, .la-stat-porcelain .la-stat-val { color:var(--cbm-status-warning-text); }
-        .la-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; padding:.85rem 1rem; border-radius:.9rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); margin-bottom:1rem; }
+        .la-toolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.65rem; padding:.85rem 1rem; border-radius:.9rem; background:var(--cbm-card-bg); border:1px solid var(--cbm-card-border); margin-bottom:1rem; scroll-margin-top:4.5rem; }
         .la-filter-group { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
         .la-pill { border:1px solid var(--cbm-card-border); background:var(--cbm-card-bg-subtle, var(--cbm-card-bg)); color:var(--cbm-text-muted); border-radius:999px; padding:.34rem .78rem; font-size:.78rem; font-weight:700; cursor:pointer; transition:all .15s; white-space:nowrap; }
         .la-pill:hover { color:var(--cbm-text); border-color:var(--cbm-blue, #365CF5); }
@@ -182,6 +186,10 @@
             </div>
         </div>
         <div class="mod-actions" style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+            <div style="display:inline-flex;align-items:center;gap:.4rem;">
+                <label for="la-work-date" style="font-size:.74rem;font-weight:700;color:var(--cbm-text-muted);white-space:nowrap;">Tanggal:</label>
+                <input id="la-work-date" type="date" wire:model.live="workDate" class="mod-input" aria-label="Select Date" style="font-size:.82rem;padding:.4rem .65rem;">
+            </div>
             @if($hasAnyRows)
                 <button
                     type="button"
@@ -425,10 +433,8 @@
     @endif
 
     {{-- Filter Toolbar --}}
-    <div class="la-toolbar">
+    <div class="la-toolbar" id="la-attendance-table-section">
         <div class="la-filter-group">
-            <input type="date" wire:model.live="workDate" class="mod-input" aria-label="Select Date" style="font-size:.82rem; padding:.4rem .65rem;">
-
             @if($allowedStations === null || count($allowedStations) > 1)
                 <select wire:model.live="stationFilter" class="mod-input" aria-label="Filter Station" style="font-size:.82rem; padding:.4rem .65rem;">
                     <option value="">All Stations</option>
@@ -459,6 +465,7 @@
                     @foreach($aocOptions as $aocCode)
                         <option value="{{ $aocCode }}">AOC {{ $aocCode }}</option>
                     @endforeach
+                    <option value="{{ \App\Livewire\Modules\Attendance\LeaderDailyCheckin::AOC_NONE }}">Tanpa AOC</option>
                 </select>
             @endif
         </div>
@@ -851,7 +858,9 @@
                                     @if(!empty($uRow['slots']))
                                         @foreach($uRow['slots'] as $slIdx => $slot)
                                             @php
-                                                $aocArg = ($slot['aoc'] !== null && $slot['aoc'] !== 'TANPA AOC') ? $slot['aoc'] : '';
+                                                $aocArg = $slot['aoc'] === 'TANPA AOC'
+                                                    ? \App\Livewire\Modules\Attendance\LeaderDailyCheckin::AOC_NONE
+                                                    : ($slot['aoc'] ?? '');
                                             @endphp
                                             <tr wire:key="la-sd-{{ $dm['code'] }}-{{ $slot['unit'] }}-{{ $slot['aoc'] ?? 'all' }}-{{ $slot['shift_key'] }}-{{ $slIdx }}">
                                                 <td><span class="la-unit-badge">{{ $slot['unit_label'] }}</span></td>

@@ -243,23 +243,23 @@ class SpecialistProject extends Model
         return match ($this->last_daily_check_status) {
             SpecialistUsDailyCheck::STATUS_OK_TAGGED => [
                 'label' => 'OK & Berlabel',
-                'style' => 'background: rgba(16, 185, 129, 0.16); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35);',
+                'style' => 'background: var(--cbm-status-success-bg); color: var(--cbm-status-success-text); border: 1px solid var(--cbm-card-border);',
             ],
             SpecialistUsDailyCheck::STATUS_MISSING_LABEL => [
                 'label' => 'Tanpa Label',
-                'style' => 'background: rgba(239, 68, 68, 0.18); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 800;',
+                'style' => 'background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid var(--cbm-card-border); font-weight: 800;',
             ],
             SpecialistUsDailyCheck::STATUS_MISPLACED => [
                 'label' => 'Salah Rak',
-                'style' => 'background: rgba(245, 158, 11, 0.18); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); font-weight: 800;',
+                'style' => 'background: var(--cbm-status-warning-bg); color: var(--cbm-status-warning-text); border: 1px solid var(--cbm-card-border); font-weight: 800;',
             ],
             SpecialistUsDailyCheck::STATUS_MISSING_PART => [
                 'label' => 'Part Hilang',
-                'style' => 'background: rgba(239, 68, 68, 0.24); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.5); font-weight: 800;',
+                'style' => 'background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid var(--cbm-status-danger); font-weight: 800;',
             ],
             default => [
                 'label' => 'Belum Dicek',
-                'style' => 'background: rgba(148, 163, 184, 0.15); color: var(--cbm-text-muted, #94a3b8); border: 1px solid rgba(148, 163, 184, 0.3);',
+                'style' => 'background: var(--cbm-status-neutral-bg); color: var(--cbm-status-neutral-text); border: 1px solid var(--cbm-card-border);',
             ],
         };
     }
@@ -300,15 +300,15 @@ class SpecialistProject extends Model
         return match ($this->priority) {
             self::PRIORITY_AOG => [
                 'label' => 'AOG (High Priority)',
-                'style' => 'background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: 800;',
+                'style' => 'background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid var(--cbm-card-border); font-weight: 800;',
             ],
             self::PRIORITY_URGENT => [
                 'label' => 'Urgent',
-                'style' => 'background: rgba(251, 191, 36, 0.15); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.3); font-weight: 700;',
+                'style' => 'background: var(--cbm-status-warning-bg); color: var(--cbm-status-warning-text); border: 1px solid var(--cbm-card-border); font-weight: 700;',
             ],
             default => [
                 'label' => 'Normal',
-                'style' => 'background: rgba(59, 130, 246, 0.12); color: var(--cbm-blue, #3b82f6); border: 1px solid rgba(59, 130, 246, 0.25);',
+                'style' => 'background: var(--cbm-status-neutral-bg); color: var(--cbm-status-neutral-text); border: 1px solid var(--cbm-card-border);',
             ],
         };
     }
@@ -318,19 +318,19 @@ class SpecialistProject extends Model
         return match ($this->condition) {
             self::COND_SERVICEABLE => [
                 'label' => 'Serviceable (Siap Pakai)',
-                'style' => 'background: rgba(16, 185, 129, 0.18); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35); font-weight: 700;',
+                'style' => 'background: var(--cbm-status-success-bg); color: var(--cbm-status-success-text); border: 1px solid var(--cbm-card-border); font-weight: 700;',
             ],
             self::COND_IN_REPAIR => [
                 'label' => 'Sedang Perbaikan',
-                'style' => 'background: rgba(147, 51, 234, 0.15); color: #c084fc; border: 1px solid rgba(147, 51, 234, 0.3); font-weight: 700;',
+                'style' => 'background: var(--cbm-status-info-bg); color: var(--cbm-status-info-text); border: 1px solid var(--cbm-card-border); font-weight: 700;',
             ],
             self::COND_INSTALLED => [
                 'label' => 'Terpasang di Pesawat',
-                'style' => 'background: rgba(56, 189, 248, 0.15); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.3);',
+                'style' => 'background: var(--cbm-status-neutral-bg); color: var(--cbm-status-neutral-text); border: 1px solid var(--cbm-card-border);',
             ],
             default => [
                 'label' => 'Unserviceable (Rusak)',
-                'style' => 'background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.3); font-weight: 600;',
+                'style' => 'background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text); border: 1px solid var(--cbm-card-border); font-weight: 600;',
             ],
         };
     }

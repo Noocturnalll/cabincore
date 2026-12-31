@@ -58,7 +58,39 @@ class SpecialistProjectWorkshopTest extends TestCase
             ->get(route('modules.specialist'))
             ->assertOk()
             ->assertSee('Specialist Project &bull; Workshop Component Repair', false)
-            ->assertSee('Sedang di-Repair');
+            ->assertSee('Sedang di-Repair')
+            ->assertSee('Alur Specialist Project')
+            ->assertSee('Catat Incoming Repair')
+            ->assertSee('Pengerjaan Workshop Repair')
+            ->assertSee('Kontrol Harian Barang U/S')
+            ->assertSee('Ready Stock & Alokasi')
+            ->assertSee('Jalur Khusus AOG')
+            ->assertSee('Part Robbing (Kanibal Pesawat Donor → Penerima)')
+            ->assertDontSee('mod-card-blue', false)
+            ->assertDontSee('mod-card-lavender', false)
+            ->assertDontSee('mod-title-accent-lavender', false)
+            ->assertDontSee('#107c41', false)
+            ->assertDontSee('#8b5cf6', false);
+
+        $item = new SpecialistProject([
+            'priority' => SpecialistProject::PRIORITY_AOG,
+            'condition' => SpecialistProject::COND_IN_REPAIR,
+            'last_daily_check_status' => \App\Models\SpecialistUsDailyCheck::STATUS_MISSING_LABEL,
+        ]);
+
+        $dailyStyle = $item->dailyCheckBadge()['style'];
+        $priorityStyle = $item->priorityBadge()['style'];
+        $conditionStyle = $item->conditionBadge()['style'];
+
+        $this->assertStringContainsString('var(--cbm-status-', $dailyStyle);
+        $this->assertStringContainsString('var(--cbm-status-', $priorityStyle);
+        $this->assertStringContainsString('var(--cbm-status-', $conditionStyle);
+        $this->assertStringNotContainsString('#c084fc', $conditionStyle);
+        $this->assertStringNotContainsString('#38bdf8', $conditionStyle);
+
+        $installed = new SpecialistProject(['condition' => SpecialistProject::COND_INSTALLED]);
+        $this->assertStringContainsString('var(--cbm-status-neutral-', $installed->conditionBadge()['style']);
+        $this->assertStringNotContainsString('#38bdf8', $installed->conditionBadge()['style']);
     }
 
     public function test_can_switch_tabs_across_operational_stages(): void

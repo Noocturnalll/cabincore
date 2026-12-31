@@ -2,6 +2,233 @@
 @use('App\Models\SpecialistProject')
 <div class="cbm-page-container">
     <style>
+        .sp-stat-card,
+        .sp-prod-card {
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            transition: transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .18s ease, border-color .18s ease;
+            will-change: transform;
+        }
+        .sp-stat-card:hover,
+        .sp-prod-card:hover {
+            transform: translateY(-4px) scale(1.015);
+            box-shadow: 0 14px 28px -10px rgba(0, 0, 0, .42), 0 4px 10px -2px rgba(0, 0, 0, .25);
+            border-color: var(--cbm-blue);
+        }
+        .cbm-light .sp-stat-card:hover,
+        .cbm-light .sp-prod-card:hover {
+            box-shadow: 0 14px 28px -10px rgba(30, 34, 56, .16), 0 4px 10px -2px rgba(30, 34, 56, .08);
+        }
+        .sp-stat-card.is-active {
+            border-color: var(--cbm-blue);
+            box-shadow: 0 0 0 1px var(--cbm-blue-glow);
+        }
+        .sp-stat-label,
+        .sp-prod-title {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--cbm-text-muted);
+        }
+        .sp-stat-value,
+        .sp-prod-value {
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 800;
+            color: var(--cbm-text);
+            font-variant-numeric: tabular-nums;
+        }
+        .sp-metric-chip {
+            padding: 0.18rem 0.55rem;
+            border-radius: 999px;
+            background: var(--cbm-status-neutral-bg);
+            color: var(--cbm-status-neutral-text);
+            border: 1px solid var(--cbm-card-border);
+            font-weight: 700;
+        }
+        .sp-status-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            border-radius: 999px;
+            margin-right: 0.35rem;
+            vertical-align: middle;
+        }
+        .sp-flow-panel {
+            background: var(--cbm-card-bg);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 14px;
+            padding: 1rem 1.15rem;
+            margin-bottom: 1.25rem;
+        }
+        .sp-flow-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: .75rem;
+            flex-wrap: wrap;
+        }
+        .sp-flow-title {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 0.78rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--cbm-text);
+        }
+        .sp-flow-sub {
+            font-size: 0.76rem;
+            color: var(--cbm-text-muted);
+            margin-top: 0.15rem;
+        }
+        .sp-flow-toggle {
+            padding: 0.35rem 0.75rem;
+            border-radius: 8px;
+            border: 1px solid var(--cbm-card-border);
+            background: var(--cbm-card-bg-subtle);
+            color: var(--cbm-text-muted);
+            font-size: 0.74rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: color .16s ease, border-color .16s ease, background .16s ease;
+        }
+        .sp-flow-toggle:hover {
+            color: var(--cbm-text);
+            border-color: var(--cbm-blue);
+        }
+        .sp-flow-toggle.is-active {
+            border-color: var(--cbm-blue);
+            color: var(--cbm-text);
+            box-shadow: 0 0 0 1px var(--cbm-blue-glow);
+        }
+        .sp-flow-steps {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.85rem;
+            margin-top: 0.85rem;
+        }
+        .sp-flow-step {
+            position: relative;
+            text-align: left;
+            width: 100%;
+            background: var(--cbm-card-bg-subtle);
+            border: 1px solid var(--cbm-card-border);
+            border-radius: 12px;
+            padding: 0.85rem 0.95rem;
+            cursor: pointer;
+            transition: transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .18s ease, border-color .18s ease, background .18s ease;
+        }
+        .sp-flow-step:hover {
+            transform: translateY(-3px);
+            border-color: var(--cbm-blue);
+            background: var(--cbm-card-bg-elevated);
+            box-shadow: 0 10px 22px -10px rgba(0, 0, 0, .35);
+        }
+        .cbm-light .sp-flow-step:hover {
+            box-shadow: 0 10px 22px -10px rgba(30, 34, 56, .14);
+        }
+        .sp-flow-step.is-active {
+            border-color: var(--cbm-blue);
+            box-shadow: 0 0 0 1px var(--cbm-blue-glow);
+            background: var(--cbm-card-bg-elevated);
+        }
+        .sp-flow-step-top {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .sp-flow-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.5rem;
+            height: 1.5rem;
+            border-radius: 999px;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 0.72rem;
+            font-weight: 800;
+            background: var(--cbm-status-neutral-bg);
+            color: var(--cbm-text);
+            border: 1px solid var(--cbm-card-border);
+            flex-shrink: 0;
+        }
+        .sp-flow-step.is-active .sp-flow-num {
+            background: var(--cbm-blue-strong);
+            color: #FFFFFF;
+            border-color: var(--cbm-blue-strong);
+        }
+        .sp-flow-step-title {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 0.8rem;
+            font-weight: 800;
+            color: var(--cbm-text);
+            line-height: 1.3;
+        }
+        .sp-flow-step-desc {
+            font-size: 0.74rem;
+            color: var(--cbm-text-muted);
+            line-height: 1.45;
+            margin-top: 0.45rem;
+        }
+        .sp-flow-count {
+            margin-left: auto;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 0.7rem;
+            font-weight: 800;
+            padding: 0.12rem 0.48rem;
+            border-radius: 999px;
+            background: var(--cbm-card-bg);
+            color: var(--cbm-text);
+            border: 1px solid var(--cbm-card-border);
+            font-variant-numeric: tabular-nums;
+            flex-shrink: 0;
+        }
+        .sp-flow-special {
+            margin-top: 0.85rem;
+            padding-top: 0.8rem;
+            border-top: 1px solid var(--cbm-card-border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .sp-flow-special-badge {
+            padding: 0.18rem 0.55rem;
+            border-radius: 999px;
+            background: var(--cbm-status-neutral-bg);
+            color: var(--cbm-status-neutral-text);
+            border: 1px solid var(--cbm-card-border);
+            font-size: 0.66rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+        }
+        @media (min-width: 1101px) {
+            .sp-flow-step:not(:last-child)::after {
+                content: '→';
+                position: absolute;
+                right: -0.72rem;
+                top: 50%;
+                transform: translateY(-50%);
+                font-size: 0.85rem;
+                font-weight: 800;
+                color: var(--cbm-text-muted);
+                pointer-events: none;
+                z-index: 2;
+            }
+        }
+        @media (max-width: 1100px) {
+            .sp-flow-steps {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        @media (max-width: 640px) {
+            .sp-flow-steps {
+                grid-template-columns: 1fr;
+            }
+        }
         .sp-mobile-cards { display: none; }
         .sp-header-actions {
             display: flex;
@@ -90,7 +317,7 @@
     {{-- Page Header --}}
     <div class="mod-header" style="margin-bottom: 1.25rem;">
         <div class="mod-title-block">
-            <span class="mod-title-accent mod-title-accent-lavender">
+            <span class="mod-title-accent mod-title-accent-blue">
                 PRODUCTION &bull; SPECIALIST WORKSHOP
             </span>
             <h1 class="mod-title">
@@ -119,7 +346,7 @@
                     'check_filter' => $dailyCheckFilter,
                 ];
             @endphp
-            <a href="{{ route('modules.specialist.export', array_merge($exportBaseParams, ['scope' => 'current'])) }}" class="mod-btn-outline" style="background:#107c41;color:#fff;border-color:#107c41;text-decoration:none;display:inline-flex;align-items:center;" title="Ekspor tabel tab aktif ke Excel">
+            <a href="{{ route('modules.specialist.export', array_merge($exportBaseParams, ['scope' => 'current'])) }}" class="mod-btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;" title="Ekspor tabel tab aktif ke Excel">
                 Export Excel
             </a>
             <a href="{{ route('modules.specialist.export', array_merge($exportBaseParams, ['scope' => 'all'])) }}" class="mod-btn-outline" style="text-decoration:none;display:inline-flex;align-items:center;" title="Ekspor seluruh 4 tab dan Pivot Rekapitulasi ke Excel">
@@ -128,86 +355,175 @@
         </div>
     </div>
 
-    {{-- Stats Cards Banner (FocusFlow Bento Palette) --}}
+    <div
+        class="sp-flow-panel"
+        x-data="{ openFlow: (function(){ try { return localStorage.getItem('cbm_sp_flow_collapsed') !== '1'; } catch(e){ return true; } })() }"
+    >
+        <div class="sp-flow-head">
+            <div>
+                <div class="sp-flow-title">Alur Specialist Project</div>
+                <div class="sp-flow-sub">Ikuti urutan 1 &rarr; 4 untuk perbaikan komponen reguler. Klik salah satu tahap untuk langsung membuka tab terkait.</div>
+            </div>
+            <button
+                type="button"
+                class="sp-flow-toggle"
+                @click="openFlow = !openFlow; try { localStorage.setItem('cbm_sp_flow_collapsed', openFlow ? '0' : '1'); } catch(e){}"
+                x-text="openFlow ? 'Sembunyikan Alur' : 'Tampilkan Alur'"
+            >
+                Sembunyikan Alur
+            </button>
+        </div>
+
+        <div x-show="openFlow" x-cloak>
+            <div class="sp-flow-steps">
+                <button type="button" wire:click="setTab('incoming')" class="sp-flow-step {{ $activeTab === 'incoming' ? 'is-active' : '' }}">
+                    <div class="sp-flow-step-top">
+                        <span class="sp-flow-num">1</span>
+                        <span class="sp-flow-step-title">Catat Incoming Repair</span>
+                        <span class="sp-flow-count">{{ $stats['incoming'] }}</span>
+                    </div>
+                    <div class="sp-flow-step-desc">
+                        Klik + Incoming Repair untuk input part rusak (U/S). Nomor RO &amp; Tag U/S dibuat otomatis, lalu cetak &amp; tempel label fisik di part.
+                    </div>
+                </button>
+
+                <button type="button" wire:click="setTab('in_repair')" class="sp-flow-step {{ $activeTab === 'in_repair' ? 'is-active' : '' }}">
+                    <div class="sp-flow-step-top">
+                        <span class="sp-flow-num">2</span>
+                        <span class="sp-flow-step-title">Pengerjaan Workshop Repair</span>
+                        <span class="sp-flow-count">{{ $stats['in_repair'] }}</span>
+                    </div>
+                    <div class="sp-flow-step-desc">
+                        Klik Mulai Repair dari antrean, lalu Update Progress hingga 100% / Completed (atau klik + IMS Repair jika dikirim ke antrean IMS).
+                    </div>
+                </button>
+
+                <button type="button" wire:click="setTab('daily_us')" class="sp-flow-step {{ $activeTab === 'daily_us' ? 'is-active' : '' }}">
+                    <div class="sp-flow-step-top">
+                        <span class="sp-flow-num">3</span>
+                        <span class="sp-flow-step-title">Kontrol Harian Barang U/S</span>
+                        <span class="sp-flow-count">{{ $stats['us_checked_today'] }}/{{ $stats['us_total'] }}</span>
+                    </div>
+                    <div class="sp-flow-step-desc">
+                        Selama part berstatus U/S atau In Repair, lakukan Cek OK / Catat Temuan per shift agar label fisik &amp; rak karantina tetap terkontrol.
+                    </div>
+                </button>
+
+                <button type="button" wire:click="setTab('ready')" class="sp-flow-step {{ $activeTab === 'ready' ? 'is-active' : '' }}">
+                    <div class="sp-flow-step-top">
+                        <span class="sp-flow-num">4</span>
+                        <span class="sp-flow-step-title">Ready Stock &amp; Alokasi</span>
+                        <span class="sp-flow-count">{{ $stats['ready'] }}</span>
+                    </div>
+                    <div class="sp-flow-step-desc">
+                        Progress 100% otomatis jadi Serviceable + Release Cert. Klik Alokasi Part untuk Pasang ke Pesawat atau masuk Warehouse Stock (auto-sync Asset).
+                    </div>
+                </button>
+            </div>
+
+            <div class="sp-flow-special">
+                <div style="display:flex; align-items:flex-start; gap:0.65rem; flex-wrap:wrap; flex:1; min-width:220px;">
+                    <span class="sp-flow-special-badge">Jalur Khusus AOG</span>
+                    <div>
+                        <div style="font-family:'Montserrat',sans-serif; font-size:0.78rem; font-weight:800; color:var(--cbm-text);">
+                            Part Robbing (Kanibal Pesawat Donor → Penerima)
+                        </div>
+                        <div style="font-size:0.73rem; color:var(--cbm-text-muted); margin-top:0.15rem; line-height:1.4;">
+                            Untuk kebutuhan darurat AOG tanpa antrean repair: klik Part Robbing, isi No. WO serta Donor A/C → Recipient A/C untuk pencatatan transfer langsung.
+                        </div>
+                    </div>
+                </div>
+                <button type="button" wire:click="setTab('robbing')" class="sp-flow-toggle {{ $activeTab === 'robbing' ? 'is-active' : '' }}">
+                    Buka Tab Part Robbing ({{ $stats['robbing'] }})
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- Stats Cards Banner (Uniform Neutral Hover-Lift, Ordered 1→4 + Part Robbing + AOG) --}}
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); gap: 0.95rem; margin-bottom: 1.25rem;">
         {{-- Stat 1: Incoming Queue --}}
-        <div wire:click="setTab('incoming')" class="mod-card" style="cursor: pointer; padding: 1.1rem 1.2rem; border-color: {{ $activeTab === 'incoming' ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }};">
-            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-status-warning-text);">
+        <div wire:click="setTab('incoming')" class="mod-card sp-stat-card {{ $activeTab === 'incoming' ? 'is-active' : '' }}" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div class="sp-stat-label">
                 Incoming Queue
             </div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
-                {{ $stats['incoming'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted);">Items</span>
+            <div class="sp-stat-value" style="font-size: 1.75rem; margin-top: 0.3rem;">
+                {{ $stats['incoming'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted); font-family: inherit;">Items</span>
             </div>
             <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
                 Unserviceable waiting repair
             </div>
         </div>
 
-        {{-- Stat 2: Workshop Repair (Cobalt Hero Card) --}}
-        <div wire:click="setTab('in_repair')" class="mod-card mod-card-blue" style="cursor: pointer; padding: 1.1rem 1.2rem;">
-            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.85);">
+        {{-- Stat 2: Workshop Repair --}}
+        <div wire:click="setTab('in_repair')" class="mod-card sp-stat-card {{ $activeTab === 'in_repair' ? 'is-active' : '' }}" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div class="sp-stat-label">
                 Workshop Repair
             </div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: #FFFFFF; margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
-                {{ $stats['in_repair'] }} <span style="font-size: 0.8rem; font-weight: 600; color: rgba(255, 255, 255, 0.82);">Projects</span>
+            <div class="sp-stat-value" style="font-size: 1.75rem; margin-top: 0.3rem;">
+                {{ $stats['in_repair'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted); font-family: inherit;">Projects</span>
             </div>
-            <div style="font-size: 0.72rem; color: rgba(255, 255, 255, 0.82); margin-top: 0.25rem;">
+            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
                 Active workshop repair
             </div>
         </div>
 
-        {{-- Stat 3: Part Robbing (Periwinkle Lavender Card) --}}
-        <div wire:click="setTab('robbing')" class="mod-card mod-card-lavender" style="cursor: pointer; padding: 1.1rem 1.2rem;">
-            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-lavender-text);">
-                Part Robbing
+        {{-- Stat 3: Daily U/S Control --}}
+        <div wire:click="setTab('daily_us')" class="mod-card sp-stat-card {{ $activeTab === 'daily_us' ? 'is-active' : '' }}" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div class="sp-stat-label">
+                Daily U/S Control
             </div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
-                {{ $stats['robbing'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-lavender-text);">Parts</span>
+            <div class="sp-stat-value" style="font-size: 1.75rem; margin-top: 0.3rem;">
+                {{ $stats['us_checked_today'] }}/{{ $stats['us_total'] }} <span style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted); font-family: inherit;">Checked</span>
             </div>
-            <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
-                Donor &rarr; recipient transfer
+            <div style="font-size: 0.72rem; color: {{ $stats['us_issues'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; font-weight: {{ $stats['us_issues'] > 0 ? '700' : '400' }}; margin-top: 0.25rem;">
+                @if($stats['us_issues'] > 0)
+                    <span class="sp-status-dot" style="background: var(--cbm-status-danger);"></span>{{ $stats['us_issues'] }} Tanpa Label / Temuan
+                @else
+                    Semua label &amp; rak terkontrol
+                @endif
             </div>
         </div>
 
         {{-- Stat 4: Ready Stock --}}
-        <div wire:click="setTab('ready')" class="mod-card" style="cursor: pointer; padding: 1.1rem 1.2rem; border-color: {{ $activeTab === 'ready' ? 'var(--cbm-status-success)' : 'var(--cbm-card-border)' }};">
-            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-status-success-text);">
+        <div wire:click="setTab('ready')" class="mod-card sp-stat-card {{ $activeTab === 'ready' ? 'is-active' : '' }}" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div class="sp-stat-label">
                 Ready Stock
             </div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
-                {{ $stats['ready'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted);">Serviceable</span>
+            <div class="sp-stat-value" style="font-size: 1.75rem; margin-top: 0.3rem;">
+                {{ $stats['ready'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted); font-family: inherit;">Serviceable</span>
             </div>
             <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
                 Ready to install / warehouse
             </div>
         </div>
 
-        {{-- Stat 5: AOG Priority --}}
-        <div class="mod-card" style="padding: 1.1rem 1.2rem;">
-            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--cbm-status-danger-text);">
-                AOG / Urgent
+        {{-- Stat 5: Part Robbing --}}
+        <div wire:click="setTab('robbing')" class="mod-card sp-stat-card {{ $activeTab === 'robbing' ? 'is-active' : '' }}" style="cursor: pointer; padding: 1.1rem 1.2rem;">
+            <div class="sp-stat-label">
+                Part Robbing
             </div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-status-danger-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
-                {{ $stats['aog_active'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted);">Active</span>
+            <div class="sp-stat-value" style="font-size: 1.75rem; margin-top: 0.3rem;">
+                {{ $stats['robbing'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted); font-family: inherit;">Parts</span>
             </div>
             <div style="font-size: 0.72rem; color: var(--cbm-text-muted); margin-top: 0.25rem;">
-                High priority queue
+                Donor &rarr; recipient transfer
             </div>
         </div>
 
-        {{-- Stat 6: Daily U/S Control --}}
-        <div wire:click="setTab('daily_us')" class="mod-card" style="cursor: pointer; padding: 1.1rem 1.2rem; border-color: {{ $activeTab === 'daily_us' ? 'var(--cbm-blue)' : ($stats['us_issues'] > 0 ? 'rgba(239,68,68,.5)' : 'var(--cbm-card-border)') }};">
-            <div style="font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: {{ $stats['us_issues'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-blue)' }};">
-                Daily U/S Control
+        {{-- Stat 6: AOG Priority --}}
+        <div class="mod-card sp-stat-card" style="padding: 1.1rem 1.2rem;">
+            <div class="sp-stat-label">
+                AOG / Urgent
             </div>
-            <div style="font-size: 1.75rem; font-weight: 800; color: var(--cbm-text); margin-top: 0.3rem; font-variant-numeric: tabular-nums;">
-                {{ $stats['us_checked_today'] }}/{{ $stats['us_total'] }} <span style="font-size: 0.78rem; font-weight: 600; color: var(--cbm-text-muted);">Checked</span>
+            <div class="sp-stat-value" style="font-size: 1.75rem; margin-top: 0.3rem;">
+                {{ $stats['aog_active'] }} <span style="font-size: 0.8rem; font-weight: 600; color: var(--cbm-text-muted); font-family: inherit;">Active</span>
             </div>
-            <div style="font-size: 0.72rem; color: {{ $stats['us_issues'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; font-weight: {{ $stats['us_issues'] > 0 ? '700' : '400' }}; margin-top: 0.25rem;">
-                @if($stats['us_issues'] > 0)
-                    {{ $stats['us_issues'] }} Tanpa Label / Temuan
+            <div style="font-size: 0.72rem; color: {{ $stats['aog_active'] > 0 ? 'var(--cbm-status-danger-text)' : 'var(--cbm-text-muted)' }}; font-weight: {{ $stats['aog_active'] > 0 ? '700' : '400' }}; margin-top: 0.25rem;">
+                @if($stats['aog_active'] > 0)
+                    <span class="sp-status-dot" style="background: var(--cbm-status-danger);"></span>High priority queue
                 @else
-                    Semua label &amp; rak terkontrol
+                    High priority queue
                 @endif
             </div>
         </div>
@@ -216,9 +532,9 @@
     {{-- Ringkasan Produksi (Harian · Mingguan · Bulanan) --}}
     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:0.85rem; margin-bottom:1.25rem;">
         @foreach([
-            'daily' => ['title' => 'Produksi Harian', 'accent' => '#3b82f6'],
-            'weekly' => ['title' => 'Produksi Mingguan', 'accent' => '#8b5cf6'],
-            'monthly' => ['title' => 'Produksi Bulanan', 'accent' => '#10b981'],
+            'daily' => ['title' => 'Produksi Harian'],
+            'weekly' => ['title' => 'Produksi Mingguan'],
+            'monthly' => ['title' => 'Produksi Bulanan'],
         ] as $horizonKey => $meta)
             @php
                 $hp = $productionSummary[$horizonKey] ?? ['from' => now()->toDateString(), 'to' => now()->toDateString(), 'incoming' => 0, 'completed' => 0, 'robbing' => 0, 'output' => 0, 'daily_checks' => 0];
@@ -226,59 +542,59 @@
                     ? \Carbon\Carbon::parse($hp['from'])->format('d M Y')
                     : \Carbon\Carbon::parse($hp['from'])->format('d M').' - '.\Carbon\Carbon::parse($hp['to'])->format('d M Y');
             @endphp
-            <div class="mod-card" style="padding:0.9rem 1.1rem; border-left:3px solid {{ $meta['accent'] }};">
+            <div class="mod-card sp-prod-card" style="padding:0.95rem 1.15rem;">
                 <div style="display:flex; justify-content:space-between; align-items:baseline; gap:0.5rem; margin-bottom:0.5rem;">
-                    <span style="font-size:0.72rem; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; color:{{ $meta['accent'] }};">{{ $meta['title'] }}</span>
+                    <span class="sp-prod-title">{{ $meta['title'] }}</span>
                     <span style="font-size:0.68rem; color:var(--cbm-text-muted);">{{ $rangeText }}</span>
                 </div>
                 <div style="display:flex; align-items:baseline; justify-content:space-between; gap:0.5rem; margin-bottom:0.55rem;">
                     <div>
-                        <span style="font-size:1.5rem; font-weight:800; color:var(--cbm-text); font-variant-numeric:tabular-nums;">{{ number_format($hp['output'] ?? 0) }}</span>
+                        <span class="sp-prod-value" style="font-size:1.5rem;">{{ number_format($hp['output'] ?? 0) }}</span>
                         <span style="font-size:0.72rem; font-weight:600; color:var(--cbm-text-muted);">Total Produksi</span>
                     </div>
                     <span style="font-size:0.72rem; font-weight:700; color:var(--cbm-text-muted);">Cek U/S: {{ number_format($hp['daily_checks'] ?? 0) }}</span>
                 </div>
                 <div style="display:flex; gap:0.4rem; flex-wrap:wrap; font-size:0.7rem;">
-                    <span style="padding:0.15rem 0.45rem; border-radius:999px; background:rgba(59,130,246,.12); color:#60a5fa; font-weight:700;">Masuk: {{ number_format($hp['incoming'] ?? 0) }}</span>
-                    <span style="padding:0.15rem 0.45rem; border-radius:999px; background:rgba(16,185,129,.12); color:#34d399; font-weight:700;">Selesai: {{ number_format($hp['completed'] ?? 0) }}</span>
-                    <span style="padding:0.15rem 0.45rem; border-radius:999px; background:rgba(245,158,11,.12); color:#fbbf24; font-weight:700;">Robbing: {{ number_format($hp['robbing'] ?? 0) }}</span>
+                    <span class="sp-metric-chip">Masuk: {{ number_format($hp['incoming'] ?? 0) }}</span>
+                    <span class="sp-metric-chip">Selesai: {{ number_format($hp['completed'] ?? 0) }}</span>
+                    <span class="sp-metric-chip">Robbing: {{ number_format($hp['robbing'] ?? 0) }}</span>
                 </div>
             </div>
         @endforeach
     </div>
 
-    {{-- Tabs Navigation --}}
+    {{-- Tabs Navigation (Ordered 1→4 + Part Robbing) --}}
     <div class="wf-tabs" role="tablist" style="margin-bottom: 1.25rem; flex-wrap: wrap;">
         <button type="button" role="tab" wire:click="setTab('incoming')" class="wf-tab {{ $activeTab === 'incoming' ? 'on' : '' }}">
-            Incoming Queue
+            1. Incoming Queue
             @if($stats['incoming'] > 0)
                 <span class="wf-tab-count">{{ $stats['incoming'] }}</span>
             @endif
         </button>
         <button type="button" role="tab" wire:click="setTab('in_repair')" class="wf-tab {{ $activeTab === 'in_repair' ? 'on' : '' }}">
-            Workshop Repair
+            2. Workshop Repair
             @if($stats['in_repair'] > 0)
                 <span class="wf-tab-count">{{ $stats['in_repair'] }}</span>
+            @endif
+        </button>
+        <button type="button" role="tab" wire:click="setTab('daily_us')" class="wf-tab {{ $activeTab === 'daily_us' ? 'on' : '' }}">
+            3. Daily Control U/S
+            @if($stats['us_issues'] > 0)
+                <span class="wf-tab-count" style="background: var(--cbm-status-danger-bg); color: var(--cbm-status-danger-text);">{{ $stats['us_issues'] }}</span>
+            @elseif($stats['us_total'] > 0)
+                <span class="wf-tab-count">{{ $stats['us_total'] }}</span>
+            @endif
+        </button>
+        <button type="button" role="tab" wire:click="setTab('ready')" class="wf-tab {{ $activeTab === 'ready' ? 'on' : '' }}">
+            4. Ready Stock
+            @if($stats['ready'] > 0)
+                <span class="wf-tab-count">{{ $stats['ready'] }}</span>
             @endif
         </button>
         <button type="button" role="tab" wire:click="setTab('robbing')" class="wf-tab {{ $activeTab === 'robbing' ? 'on' : '' }}">
             Part Robbing
             @if($stats['robbing'] > 0)
                 <span class="wf-tab-count">{{ $stats['robbing'] }}</span>
-            @endif
-        </button>
-        <button type="button" role="tab" wire:click="setTab('ready')" class="wf-tab {{ $activeTab === 'ready' ? 'on' : '' }}">
-            Ready Stock
-            @if($stats['ready'] > 0)
-                <span class="wf-tab-count">{{ $stats['ready'] }}</span>
-            @endif
-        </button>
-        <button type="button" role="tab" wire:click="setTab('daily_us')" class="wf-tab {{ $activeTab === 'daily_us' ? 'on' : '' }}">
-            Daily Control U/S
-            @if($stats['us_issues'] > 0)
-                <span class="wf-tab-count" style="background:rgba(239,68,68,.2); color:#f87171;">{{ $stats['us_issues'] }}</span>
-            @elseif($stats['us_total'] > 0)
-                <span class="wf-tab-count">{{ $stats['us_total'] }}</span>
             @endif
         </button>
     </div>
@@ -356,7 +672,7 @@
                                 <td style="text-align:center; font-weight:700; color:var(--cbm-text-muted);">{{ $items->firstItem() + $index }}</td>
                                 <td style="white-space:nowrap;">
                                     <div style="font-family:monospace; font-weight:800; color:var(--cbm-blue);">{{ $item->ro_number ?: '-' }}</div>
-                                    <div style="font-family:monospace; font-size:0.72rem; color:#f87171; font-weight:700;">{{ $item->us_tag_number ?: 'BELUM ADA TAG' }}</div>
+                                    <div style="font-family:monospace; font-size:0.72rem; color:{{ $item->us_tag_number ? 'var(--cbm-text-muted)' : 'var(--cbm-status-danger-text)' }}; font-weight:700;">{{ $item->us_tag_number ?: 'BELUM ADA TAG' }}</div>
                                 </td>
                                 <td class="sp-cell-wrap">
                                     <strong style="color:var(--cbm-text);">{{ $item->part_name ?: $item->title }}</strong>
@@ -375,11 +691,11 @@
                                 </td>
                                 <td style="white-space:nowrap;">
                                     @if($item->has_physical_label)
-                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(16,185,129,.16); color:#10b981; border:1px solid rgba(16,185,129,.35);">
+                                        <span class="wf-badge" style="font-size:0.68rem; background:var(--cbm-status-success-bg); color:var(--cbm-status-success-text); border:1px solid var(--cbm-card-border);">
                                             Label Terpasang
                                         </span>
                                     @else
-                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(239,68,68,.18); color:#f87171; border:1px solid rgba(239,68,68,.4); font-weight:800;">
+                                        <span class="wf-badge" style="font-size:0.68rem; background:var(--cbm-status-danger-bg); color:var(--cbm-status-danger-text); border:1px solid var(--cbm-card-border); font-weight:800;">
                                             TANPA LABEL
                                         </span>
                                     @endif
@@ -396,7 +712,7 @@
                                             <div style="font-size:0.68rem; color:var(--cbm-text-muted); max-width:16rem; white-space:normal;">{{ $todayCheck->remarks }}</div>
                                         @endif
                                     @else
-                                        <span class="wf-badge" style="font-size:0.68rem; background:rgba(148,163,184,.15); color:var(--cbm-text-muted); border:1px solid rgba(148,163,184,.3);">
+                                        <span class="wf-badge" style="font-size:0.68rem; background:var(--cbm-status-neutral-bg); color:var(--cbm-status-neutral-text); border:1px solid var(--cbm-card-border);">
                                             Belum Dicek Hari Ini
                                         </span>
                                     @endif
@@ -411,7 +727,7 @@
                                         </button>
                                         @if($item->ims_repair_code)
                                             @php $imsMeta = $imsRepairMap[$item->ims_repair_code] ?? null; @endphp
-                                            <a href="{{ route('ims.repairs') }}" wire:navigate class="wf-btn wf-btn-xs" style="color:#10b981;border-color:rgba(16,185,129,.35);" title="Lihat di IMS Repair">
+                                            <a href="{{ route('ims.repairs') }}" wire:navigate class="wf-btn wf-btn-xs" style="color:var(--cbm-blue);border-color:var(--cbm-card-border);" title="Lihat di IMS Repair">
                                                 {{ $item->ims_repair_code }}@if($imsMeta) &middot; {{ $imsMeta['stage'] }}@endif
                                             </a>
                                         @else
@@ -502,14 +818,14 @@
                                         <div style="font-size: 0.66rem; color: var(--cbm-text-muted); font-weight: 700;">{{ $item->ro_number }}</div>
                                     @endif
                                     @if($item->us_tag_number && in_array($item->condition, [SpecialistProject::COND_UNSERVICEABLE, SpecialistProject::COND_IN_REPAIR], true))
-                                        <div style="font-size: 0.65rem; color: {{ $item->has_physical_label ? '#10b981' : '#f87171' }}; font-weight: 700;">
+                                        <div style="font-size: 0.65rem; color: {{ $item->has_physical_label ? 'var(--cbm-status-success-text)' : 'var(--cbm-status-danger-text)' }}; font-weight: 700;">
                                             {{ $item->us_tag_number }}{{ $item->has_physical_label ? '' : ' · Tanpa Label' }}
                                         </div>
                                     @endif
                                     @if($item->ims_repair_code)
                                         @php $imsMeta = $imsRepairMap[$item->ims_repair_code] ?? null; @endphp
                                         <div style="margin-top: 2px;">
-                                            <a href="{{ route('ims.repairs') }}" wire:navigate style="font-size: 0.64rem; color: #10b981; font-weight: 800; text-decoration: none;">
+                                            <a href="{{ route('ims.repairs') }}" wire:navigate style="font-size: 0.64rem; color: var(--cbm-blue); font-weight: 800; text-decoration: none;">
                                                 IMS: {{ $item->ims_repair_code }}@if($imsMeta) &middot; {{ $imsMeta['stage'] }}@endif
                                             </a>
                                         </div>
@@ -580,7 +896,7 @@
                                                 wire:click="deleteItem({{ $item->id }})"
                                                 wire:confirm="Hapus data {{ $item->code }}? Tindakan ini tidak dapat dibatalkan."
                                                 class="wf-btn wf-btn-xs"
-                                                style="color:#ef4444;border-color:rgba(239,68,68,.35);"
+                                                style="color:var(--cbm-status-danger-text);border-color:var(--cbm-card-border);"
                                                 title="Hapus item">
                                             Hapus
                                         </button>
@@ -648,7 +964,7 @@
                                 <button type="button" wire:click="openEditModal({{ $item->id }})" class="wf-btn wf-btn-xs">Edit</button>
                                 <a href="{{ route('modules.specialist.ro-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">RO</a>
                                 <a href="{{ route('modules.specialist.us-tag-print', $item->id) }}" target="_blank" class="wf-btn wf-btn-xs">Label U/S</a>
-                                <button type="button" wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus data {{ $item->code }}?" class="wf-btn wf-btn-xs" style="color:#ef4444;border-color:rgba(239,68,68,.35);">Hapus</button>
+                                <button type="button" wire:click="deleteItem({{ $item->id }})" wire:confirm="Hapus data {{ $item->code }}?" class="wf-btn wf-btn-xs" style="color:var(--cbm-status-danger-text);border-color:var(--cbm-card-border);">Hapus</button>
                             </div>
                         </div>
                     </div>
@@ -699,8 +1015,8 @@
                             </div>
                         </div>
 
-                        <div style="background: var(--cbm-lavender-surface); border: 1px solid var(--cbm-lavender-border); border-radius: 0.85rem; padding: 0.8rem;">
-                            <label class="cbm-form-label" style="color: var(--cbm-lavender-text);">Master Component Catalog (Auto-Fill)</label>
+                        <div style="background: var(--cbm-card-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 0.85rem; padding: 0.8rem;">
+                            <label class="cbm-form-label" style="color: var(--cbm-text-muted);">Master Component Catalog (Auto-Fill)</label>
                             <select wire:model.live="selected_catalog_id" class="cbm-form-select">
                                 <option value="">Pilih dari Master Katalog — atau isi manual</option>
                                 @foreach($catalogItems->groupBy('category') as $category => $itemsInCat)
@@ -880,8 +1196,8 @@
                             </div>
                         </div>
 
-                        <div style="background: var(--cbm-lavender-surface); border: 1px solid var(--cbm-lavender-border); border-radius: 0.85rem; padding: 0.8rem;">
-                            <label class="cbm-form-label" style="color: var(--cbm-lavender-text);">Master Component Catalog</label>
+                        <div style="background: var(--cbm-card-bg-subtle); border: 1px solid var(--cbm-card-border); border-radius: 0.85rem; padding: 0.8rem;">
+                            <label class="cbm-form-label" style="color: var(--cbm-text-muted);">Master Component Catalog</label>
                             <select wire:model.live="selected_catalog_id" class="cbm-form-select">
                                 <option value="">Pilih dari Master Komponen</option>
                                 @foreach($catalogItems->groupBy('category') as $category => $itemsInCat)
@@ -997,7 +1313,7 @@
                             <label class="cbm-form-label">Progress — % *</label>
                             <div style="display: flex; align-items: center; gap: 0.75rem;">
                                 <input type="range" wire:model.live="m_progress" min="0" max="100" step="5" style="flex: 1; accent-color: var(--cbm-blue);">
-                                <div style="font-size: 1.05rem; font-weight: 800; color: {{ $m_progress == 100 ? '#10b981' : 'var(--cbm-blue)' }}; width: 52px; text-align: right;">
+                                <div style="font-size: 1.05rem; font-weight: 800; color: {{ $m_progress == 100 ? 'var(--cbm-status-success-text)' : 'var(--cbm-blue)' }}; width: 52px; text-align: right;">
                                     {{ $m_progress }}%
                                 </div>
                             </div>
@@ -1071,8 +1387,8 @@
                                         <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Line / Hangar installation</div>
                                     </div>
                                 </label>
-                                <label style="cursor: pointer; display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem; border-radius: 0.75rem; border: 1.5px solid {{ $dispatch_action === 'WAREHOUSE' ? '#10b981' : 'var(--cbm-card-border)' }}; background: {{ $dispatch_action === 'WAREHOUSE' ? 'rgba(16, 185, 129, 0.08)' : 'var(--cbm-input-bg)' }};">
-                                    <input type="radio" wire:model.live="dispatch_action" value="WAREHOUSE" style="accent-color: #10b981;">
+                                <label style="cursor: pointer; display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem; border-radius: 0.75rem; border: 1.5px solid {{ $dispatch_action === 'WAREHOUSE' ? 'var(--cbm-blue)' : 'var(--cbm-card-border)' }}; background: {{ $dispatch_action === 'WAREHOUSE' ? 'var(--cbm-blue-glow)' : 'var(--cbm-input-bg)' }};">
+                                    <input type="radio" wire:model.live="dispatch_action" value="WAREHOUSE" style="accent-color: var(--cbm-blue);">
                                     <div>
                                         <div style="font-size: 0.82rem; font-weight: 700; color: var(--cbm-text);">Warehouse Stock</div>
                                         <div style="font-size: 0.7rem; color: var(--cbm-text-muted);">Simpan di rak inventory</div>
